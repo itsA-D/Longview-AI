@@ -9,6 +9,15 @@ from prompt import agent_system_message
 from agent import ZepConversableAgent
 from util import generate_user_id
 import streamlit as st
+import os
+from dotenv import load_dotenv
+
+# Load environment variables from .env file
+load_dotenv()
+
+def local_css(file_name):
+    with open(file_name) as f:
+        st.markdown(f'<style>{f.read()}</style>', unsafe_allow_html=True)
 
 
 # Define zep as a global variable to be initialized later
@@ -111,7 +120,12 @@ def initialize_session(first_name, last_name):
 
         # Handle any exceptions during initialization
         except Exception as e:
-            st.error(f"Failed to initialize Zep user/session: {e}")
+            error_str = str(e).lower()
+            if "unauthorized" in error_str or "401" in error_str:
+                st.error("❌ **Zep API Key Unauthorized (401)**: The provided API key is invalid or has expired. Please check your `.env` file or enter a new key in the sidebar.")
+                st.info("You can get a new key at [app.getzep.com](https://app.getzep.com/)")
+            else:
+                st.error(f"Failed to initialize Zep user/session: {e}")
             st.stop()
 
 
@@ -209,49 +223,115 @@ def main():
         layout="wide",
         initial_sidebar_state="expanded",
     )
+    
+    # Load Custom CSS
+    local_css("styles.css")
 
-    # Create a layout with columns for title and clear button
-    col1, col2 = st.columns([5, 1])
-    with col1:
-        st.title("🧠 Zep Memory Agent")
-        powered_by_html = """
-    <div style='display: flex; align-items: center; gap: 10px; margin-top: 5px;'>
-        <span style='font-size: 20px; color: #666;'>Powered by</span>
-        <img src="https://files.buildwithfern.com/zep.docs.buildwithfern.com/2025-04-23T01:17:51.789Z/logo/zep-name-logo-pink.svg" width="100"> 
-        <span style='font-size: 20px; color: #666;'>and</span>
-        <img src="https://docs.ag2.ai/latest/assets/img/logo.svg" width="80">
-    </div>
+    # Custom Font Injection (Outfit and Inter)
+    st.markdown(
         """
-        st.markdown(powered_by_html, unsafe_allow_html=True)
+        <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Outfit:wght@500;600;700&display=swap');
+        </style>
+        """,
+        unsafe_allow_html=True
+    )
 
-    # Clear chat history button
-    with col2:
-        if st.button("Clear ↺"):
-            st.session_state.messages = []
-            st.rerun()
+    # Determine state for UI
+    is_chat_started = len(st.session_state.get("messages", [])) > 1
+
+    # Get user name for greeting
+    user_name = "Creator"
+    if st.session_state.get("first_name"):
+        user_name = st.session_state.first_name
+
+    # Main Hero Section (Shown only when no active chat history besides welcome)
+    if not is_chat_started:
+        st.markdown(f"""
+            <div style="text-align: center; padding-top: 5vh; padding-bottom: 2rem;">
+                <div style="
+                    width: 80px; 
+                    height: 80px; 
+                    border-radius: 50%; 
+                    background: linear-gradient(135deg, #a5b4fc 0%, #6366f1 100%);
+                    margin: 0 auto 20px auto;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    box-shadow: 0 0 20px rgba(99, 102, 241, 0.3);
+                ">
+                    <span style="font-size: 40px;">🔮</span>
+                </div>
+                <h1 style="font-size: 3.5rem; margin-bottom: 10px;">
+                    Good Evening, <span class="gradient-text">{user_name}.</span>
+                </h1>
+                <p style="font-size: 1.2rem; color: #a1a1aa;">
+                    Can I help you with anything?
+                </p>
+            </div>
+        """, unsafe_allow_html=True)
+
+        # Action Cards Grid
+        c1, c2, c3 = st.columns(3)
+        with c1:
+            st.markdown("""
+                <div class="hero-card">
+                    <div class="hero-title">🔮 Memories</div>
+                    <div class="hero-desc">Review your long-term memories and facts stored by Zep.</div>
+                </div>
+            """, unsafe_allow_html=True)
+        with c2:
+            st.markdown("""
+                <div class="hero-card">
+                    <div class="hero-title">🧠 Knowledge</div>
+                    <div class="hero-desc">Access your personalized knowledge graph and insights.</div>
+                </div>
+            """, unsafe_allow_html=True)
+        with c3:
+            st.markdown("""
+                <div class="hero-card">
+                    <div class="hero-title">⚡ Actions</div>
+                    <div class="hero-desc">Run complex workflows or retrieve specific information.</div>
+                </div>
+            """, unsafe_allow_html=True)
+        
+        st.markdown("<br><br>", unsafe_allow_html=True)
+    else:
+        # Compact Header when chat is active
+        with st.container():
+            col1, col2 = st.columns([6, 1])
+            with col1:
+                st.markdown('<h3 style="margin: 0; padding-top: 10px;">🧠 Zep Memory Agent</h3>', unsafe_allow_html=True)
+            with col2:
+                if st.button("Clear ↺", key="clear_chat"):
+                    st.session_state.messages = []
+                    st.rerun()
+            st.divider()
 
     # Sidebar for API key, user information and controls
     with st.sidebar:
-        # API Key input section
-        zep_logo_html = """
-        <div style='display: flex; align-items: center; gap: 10px; margin-top: 5px;'>
-            <img src="https://files.buildwithfern.com/zep.docs.buildwithfern.com/2025-04-23T01:17:51.789Z/logo/zep-name-logo-pink.svg" width="100"> 
-            <span style='font-size: 23px; color: #FFF; line-height: 1; display: flex; align-items: center; margin: 0;'>Configuration 🔑</span>
+        # Branding
+        st.markdown("""
+        <div style='margin-bottom: 20px;'>
+            <h2 style='color: white; margin-bottom: 5px; font-size: 1.5rem;'>Axora UI</h2>
+            <p style='font-size: 0.8rem; color: #666;'>Powered by Zep x AutoGen</p>
         </div>
-        """
-        st.markdown(zep_logo_html, unsafe_allow_html=True)
+        """, unsafe_allow_html=True)
         st.markdown("<br>", unsafe_allow_html=True)
         st.markdown("[Get your API key](https://www.getzep.com/)", unsafe_allow_html=True)
 
         # Use session state to persist API key
         if "zep_api_key" not in st.session_state:
-            st.session_state.zep_api_key = ""
+            # First priority: Environment variable, Second: Session state
+            st.session_state.zep_api_key = os.getenv("ZEP_API_KEY", "")
 
+        api_key_help = "Enter your Zep API key. This is required to use memory features. If you've set it in your .env file, it will be automatically populated."
+        
         api_key = st.text_input(
             "Zep API Key",
             type="password",
             value=st.session_state.zep_api_key,
-            help="Enter your Zep API key. This is required to use memory features.",
+            help=api_key_help,
         )
 
         # Initialize Zep client when API key is provided

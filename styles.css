@@ -1,0 +1,156 @@
+/* Main App Background */
+.stApp {
+    background: linear-gradient(135deg, #0f1115 0%, #1a1d24 100%);
+    color: #ffffff;
+    font-family: 'Inter', sans-serif;
+}
+
+/* Sidebar Styling */
+section[data-testid="stSidebar"] {
+    background-color: rgba(15, 17, 21, 0.85);
+    backdrop-filter: blur(12px);
+    border-right: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+section[data-testid="stSidebar"]>div {
+    background: transparent;
+}
+
+/* Typography */
+h1,
+h2,
+h3 {
+    font-family: 'Outfit', sans-serif;
+    font-weight: 600;
+    color: #ffffff;
+    letter-spacing: -0.5px;
+}
+
+p,
+li,
+span {
+    color: #a1a1aa;
+}
+
+/* Chat Input Styling - The "Floating Bar" */
+.stChatInput {
+    position: fixed;
+    bottom: 30px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 60% !important;
+    z-index: 1000;
+    background: transparent;
+}
+
+.stChatInput>div {
+    background-color: #1c1f26 !important;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 20px !important;
+    padding: 5px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+    transition: all 0.3s ease;
+}
+
+.stChatInput>div:focus-within {
+    border-color: #7c3aed;
+    box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.2), 0 10px 40px rgba(0, 0, 0, 0.4);
+}
+
+.stChatInput input {
+    color: white !important;
+}
+
+/* Hide standard Streamlit footer */
+footer {
+    display: none !important;
+}
+
+/* Hero Section Cards (Custom HTML we will inject) */
+.hero-card {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.05);
+    border-radius: 16px;
+    padding: 20px;
+    transition: transform 0.2s, background 0.2s;
+}
+
+.hero-card:hover {
+    transform: translateY(-5px);
+    background: rgba(255, 255, 255, 0.05);
+    border-color: rgba(255, 255, 255, 0.1);
+}
+
+.hero-title {
+    color: #fff;
+    font-size: 1.1rem;
+    font-weight: 600;
+    margin-bottom: 8px;
+}
+
+.hero-desc {
+    color: #888;
+    font-size: 0.9rem;
+    line-height: 1.4;
+}
+
+/* Message Bubbles */
+.stChatMessage {
+    background: transparent !important;
+}
+
+div[data-testid="chatAvatarIcon"] {
+    background-color: #7c3aed !important;
+    color: white !important;
+}
+
+div[data-testid="stChatMessageContent"] {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.05);
+    border-radius: 12px;
+    padding: 15px;
+    color: #e2e8f0;
+}
+
+/* User Message specific */
+div[data-testid="stChatMessage"]:nth-child(odd) div[data-testid="stChatMessageContent"] {
+    background: linear-gradient(135deg, #2e2e3a 0%, #1f1f26 100%);
+    border: 1px solid rgba(124, 58, 237, 0.2);
+}
+
+/* Sidebar Inputs */
+.stTextInput input[type="password"],
+.stTextInput input[type="text"] {
+    background-color: #12141a;
+    color: white;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 8px;
+}
+
+/* Gradient Text for Main Title */
+.gradient-text {
+    background: linear-gradient(90deg, #fff 0%, #a5b4fc 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    font-weight: 700;
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+::-webkit-scrollbar-track {
+    background: #0f1115;
+}
+
+::-webkit-scrollbar-thumb {
+    background: #2d3748;
+    border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: #4a5568;
+}

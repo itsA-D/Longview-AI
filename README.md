@@ -153,7 +153,8 @@ Traditional AI chatbots suffer from **amnesia** - they forget everything after e
 ## 🛠️ Technology Stack
 
 | Technology        | Version   | Purpose         | Why This Choice                                                  |
-| ----------------- | --------- | --------------- | ---------------------------------------------------------------- |
+| ----------------- | --------- | 
+--------------- | ---------------------------------------------------------------- |
 | **Python**        | 3.12+     | Core Language   | Modern features, excellent AI/ML ecosystem                       |
 | **Zep Cloud**     | v3.16.0   | Memory Backend  | Industry-leading memory solution with AI-powered fact extraction |
 | **AutoGen (AG2)** | 0.10.4    | Agent Framework | Microsoft's robust multi-agent orchestration framework           |
@@ -163,6 +164,8 @@ Traditional AI chatbots suffer from **amnesia** - they forget everything after e
 
 ### Dependencies
 
+All dependencies are listed in `requirements.txt`:
+
 ```toml
 [project.dependencies]
 ag2 = {version = ">=0.9", extras = ["ollama"]}
@@ -170,6 +173,11 @@ ollama = ">=0.4.8"
 streamlit = ">=1.44.1"
 zep-cloud = ">=3.16.0"
 ```
+
+To install dependencies, use one of the following methods:
+- **Windows**: Run `install.bat`
+- **Linux/macOS**: Run `bash install.sh`
+- **Manual**: Run `pip install -r requirements.txt`
 
 ---
 
@@ -308,6 +316,13 @@ Facts Retrieved (min_rating=0.7): 30 (66.7%)
 
 ### 5-Minute Setup
 
+**Note**: Run all commands from the project directory.
+
+**Installation Files Available**:
+- `requirements.txt` - Python dependencies list
+- `install.bat` - Windows installation script  
+- `install.sh` - Linux/macOS installation script
+
 ```bash
 # 1. Install Ollama
 # Windows: Download from https://ollama.com/download
@@ -318,16 +333,21 @@ curl -fsSL https://ollama.com/install.sh | sh
 ollama pull qwen3:4b
 
 # 3. Navigate to project
-cd "a:\shinobi no shuriken\github repo\agentic system_\zep-memory-assistant"
+cd path/to/zep-memory-assistant
 
 # 4. Install dependencies
-pip install "ag2[ollama]>=0.9" "ollama>=0.4.8" "streamlit>=1.53.0" "zep-cloud>=3.16.0"
+# Option A: Use installation script (recommended)
+# Windows: install.bat
+# Linux/macOS: bash install.sh
+
+# Option B: Manual installation
+pip install -r requirements.txt
 
 # 5. Start Ollama (if not auto-started)
 ollama serve
 
 # 6. Run the app
-conda run -n agentic streamlit run app.py
+streamlit run app.py
 ```
 
 ### Get Zep API Key (Free)
@@ -379,7 +399,17 @@ ollama run qwen3:4b "Hello, how are you?"
 
 ### Step 3: Install Python Dependencies
 
-#### Option A: Using Conda (Recommended)
+#### Option A: Using Installation Script (Recommended)
+```bash
+# Windows
+install.bat
+
+# Linux/macOS (make script executable first)
+chmod +x install.sh
+./install.sh
+```
+
+#### Option B: Using Conda
 ```bash
 # Create environment
 conda create -n agentic python=3.12
@@ -387,11 +417,11 @@ conda create -n agentic python=3.12
 # Activate environment
 conda activate agentic
 
-# Install packages
-pip install "ag2[ollama]>=0.9" "ollama>=0.4.8" "streamlit>=1.53.0" "zep-cloud>=3.16.0"
+# Install from requirements.txt
+pip install -r requirements.txt
 ```
 
-#### Option B: Using venv
+#### Option C: Using venv
 ```bash
 # Create virtual environment
 python -m venv venv
@@ -402,8 +432,8 @@ python -m venv venv
 # Activate (Linux/macOS)
 source venv/bin/activate
 
-# Install packages
-pip install "ag2[ollama]>=0.9" "ollama>=0.4.8" "streamlit>=1.53.0" "zep-cloud>=3.16.0"
+# Install from requirements.txt
+pip install -r requirements.txt
 ```
 
 ### Step 4: Verify Installation
@@ -440,8 +470,8 @@ z_1dWlkIjoiMjU1NDQ2NTYtNmZkNC00MDhlLTllNzYtMTkzZjM2ZDdhZDUwIn0.hxR_uzmQYUnKJyiyW
 ollama serve
 
 # In a new terminal, run the app
-cd "a:\shinobi no shuriken\github repo\agentic system_\zep-memory-assistant"
-conda run -n agentic streamlit run app.py
+cd path/to/zep-memory-assistant
+streamlit run app.py
 
 # App opens at http://localhost:8501
 ```
@@ -579,6 +609,9 @@ zep-memory-assistant/
 ├── util.py                # Utility functions (8 lines)
 │   └── generate_user_id()
 │
+├── requirements.txt       # Python dependencies
+├── install.bat            # Windows installation script
+├── install.sh             # Linux/macOS installation script
 ├── pyproject.toml         # Project dependencies
 ├── uv.lock                # Dependency lock file
 ├── .gitignore             # Git ignore rules
@@ -1049,11 +1082,15 @@ This is normal! The app handles this automatically. Just:
 
 **Solutions**:
 ```bash
-# Reinstall all dependencies
-pip install --force-reinstall "ag2[ollama]>=0.9" "ollama>=0.4.8" "streamlit>=1.53.0" "zep-cloud>=3.16.0"
+# Reinstall all dependencies using requirements.txt
+pip install --force-reinstall -r requirements.txt
+
+# Or use installation script
+# Windows: install.bat
+# Linux/macOS: bash install.sh
 
 # Or use conda
-conda run -n agentic pip install "ag2[ollama]>=0.9" "ollama>=0.4.8" "streamlit>=1.53.0" "zep-cloud>=3.16.0"
+conda run -n agentic pip install --force-reinstall -r requirements.txt
 ```
 
 ### Issue 7: Port Already in Use
@@ -1100,7 +1137,7 @@ conda create -n agentic-dev python=3.12
 conda activate agentic-dev
 
 # Install dependencies
-pip install "ag2[ollama]>=0.9" "ollama>=0.4.8" "streamlit>=1.53.0" "zep-cloud>=3.16.0"
+pip install -r requirements.txt
 
 # Install development tools
 pip install black flake8 pytest
@@ -1128,12 +1165,6 @@ flake8 .
 
 ---
 
-## 📄 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
----
-
 ## 🙏 Acknowledgments
 
 - **Zep** - For providing an excellent long-term memory solution
@@ -1146,9 +1177,9 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 
 ## 📧 Contact & Support
 
-- **Issues**: [GitHub Issues](https://github.com/yourusername/zep-memory-assistant/issues)
+- **Issues**: [GitHub Issues](https://github.com/itsA-D/Longview-AI/issues)
 - **Discussions**: [GitHub Discussions](https://github.com/yourusername/zep-memory-assistant/discussions)
-- **Email**: your.email@example.com
+- **Email**: ankandebnath12b@gmail.com
 
 ---
 
