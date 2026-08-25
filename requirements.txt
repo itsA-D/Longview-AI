@@ -6,3 +6,4 @@ ag2[ollama]>=0.9
 ollama>=0.4.8
 streamlit>=1.53.0
 zep-cloud>=3.16.0
+supabase>=2.0.0

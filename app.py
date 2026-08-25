@@ -1,15 +1,27 @@
 # Import necessary libraries
+import os
 import re
-import uuid
 from autogen import UserProxyAgent
 from zep_cloud.client import Zep
-from zep_cloud import FactRatingExamples, FactRatingInstruction
 from llm_config import config_list
 from prompt import agent_system_message
 from agent import ZepConversableAgent
-from util import generate_user_id
+from auth import (
+    AuthCallbackError,
+    AuthConfigurationError,
+    AuthService,
+    SessionAuthStorage,
+    load_auth_config,
+)
+from memory import (
+    UserContext,
+    build_thread_id,
+    ensure_thread,
+    ensure_zep_user,
+    get_app_user_id,
+)
+from ui.auth import render_authenticated_sidebar, render_login
 import streamlit as st
-import os
 from dotenv import load_dotenv
 
 # Load environment variables from .env file
@@ -35,126 +47,144 @@ def initialize_zep_client(api_key):
         return False
 
 
-def initialize_session(first_name, last_name):
-    """Initialize the session state and Zep connection."""
-    # Check if we have a valid Zep client
-    global zep
-    if not zep:
-        st.error("Zep client not initialized. Please enter a valid API key.")
+def _merge_streamlit_secrets():
+    """Surface `.streamlit/secrets.toml` entries as environment variables
+    without overriding values already set in the real environment."""
+    try:
+        secrets = st.secrets
+        for key in secrets:
+            value = secrets[key]
+            if isinstance(value, str) and not os.getenv(key):
+                os.environ[key] = value
+    except Exception:
+        # No secrets file (or unsupported backend) - environment stays as-is.
+        pass
+
+
+def build_auth_service():
+    """Construct auth service with storage isolated to this browser session."""
+    _merge_streamlit_secrets()
+    return AuthService(load_auth_config(), storage=SessionAuthStorage(st.session_state))
+
+
+def handle_auth_callback(auth_service):
+    """Consume the magic-link redirect BEFORE any login/authenticated UI.
+
+    The configured mail template produces the only accepted callback shape:
+        ?token_hash=...&type=email
+    """
+    qp = st.query_params
+    keys_present = [k for k in ("token_hash", "error") if k in qp]
+    _debug(f"callback check - detected params: {keys_present or 'none'}")
+
+    if not keys_present:
         return
 
-    if "zep_session_id" not in st.session_state:
-        # Generate unique identifiers
-        user_id = generate_user_id(first_name, last_name)
+    try:
+        auth_service.resolve_callback(dict(qp))
+    except AuthCallbackError as exc:
+        st.query_params.clear()
+        st.error(str(exc))
+        return
 
-        # Streamlit session state
-        st.session_state.zep_session_id = str(uuid.uuid4())
-        st.session_state.zep_user_id = user_id
-        st.session_state.chat_initialized = False
-        st.session_state.messages = []  # Store chat history for display
+    st.query_params.clear()
+    st.rerun()
 
-        try:
-            # Define fact rating instructions
-            fact_rating_instruction = """Rate facts by relevance and utility. Highly relevant 
-            facts directly impact the user's current needs or represent core preferences that 
-            affect multiple interactions. Low relevance facts are incidental details that 
-            rarely influence future conversations or decisions."""
 
-            fact_rating_examples = FactRatingExamples(
-                high="The user is developing a Python application using the Streamlit framework.",
-                medium="The user prefers dark mode interfaces when available.",
-                low="The user mentioned it was raining yesterday.",
+def _debug(message: str) -> None:
+    """Visible diagnostics for auth flows; enable with AUTH_DEBUG=1."""
+    if os.getenv("AUTH_DEBUG", "").strip().lower() in ("1", "true", "yes"):
+        st.sidebar.info(f"AUTH-DEBUG: {message}")
+
+
+def logout_cleanup():
+    """Clear all application session state tied to the previous identity."""
+    for key in (
+        "user_context",
+        "messages",
+        "chat_initialized",
+        "auth_user",
+        "auth_check_email",
+        "auth_email_input",
+    ):
+        st.session_state.pop(key, None)
+
+
+def friendly_display_name(auth_user):
+    """A human-friendly greeting name derived from the verified email only."""
+    local = (auth_user.email or "").partition("@")[0]
+    stem = re.split(r"[^a-zA-Z]+", local)[0] if local else ""
+    return stem.capitalize() if stem else "there"
+
+
+def ensure_memory_identity(zep_client, auth_user):
+    """Bind the authenticated user to stable Zep identity + conversation thread."""
+    cached = st.session_state.get("user_context")
+    if cached:
+        return cached
+
+    app_user_id = get_app_user_id(auth_user)
+    thread_id = build_thread_id()
+
+    try:
+        with st.spinner("Preparing your private memory space..."):
+            ensure_zep_user(
+                zep_client,
+                app_user_id=app_user_id,
+                email=auth_user.email or None,
             )
-
-            # Attempt to add user
-            user_exists = False
-            try:
-                # Try to get user
-                zep.user.get(st.session_state.zep_user_id)
-                user_exists = True
-            except Exception as get_error:
-                # User doesn't exist, try to create a new one
-                try:
-                    zep.user.add(
-                        first_name=first_name,
-                        last_name=last_name,
-                        user_id=st.session_state.zep_user_id,
-                        fact_rating_instruction=FactRatingInstruction(
-                            instruction=fact_rating_instruction,
-                            examples=fact_rating_examples,
-                        ),
-                    )
-                except Exception as add_error:
-                    # If user already exists error, that's fine - treat as existing user
-                    if "already exists" in str(add_error).lower():
-                        user_exists = True
-                    else:
-                        # Some other error, re-raise it
-                        raise add_error
-
-            # Create thread for the user (whether new or existing)
-            try:
-                zep.thread.create(
-                    user_id=st.session_state.zep_user_id,
-                    thread_id=st.session_state.zep_session_id,
-                )
-            except Exception as thread_error:
-                # Thread might already exist, which is fine
-                if "already exists" not in str(thread_error).lower():
-                    raise thread_error
-
-            # Show appropriate message
-            if user_exists:
-                st.sidebar.info(f"Using existing user: {st.session_state.zep_user_id}")
-            else:
-                st.sidebar.info(f"New user created for {first_name} {last_name}")
-
-            st.session_state.chat_initialized = True
-            st.sidebar.success("Zep user/session initialized successfully.")
-            st.session_state.messages.append(
-                {
-                    "role": "assistant",
-                    "content": "Welcome! 😊 How can I assist you today?",
-                }
+            ensure_thread(
+                zep_client, user_id=app_user_id, thread_id=thread_id
             )
+    except Exception as e:
+        error_str = str(e).lower()
+        if "unauthorized" in error_str or "401" in error_str:
+            st.error(
+                "**Zep API Key Unauthorized (401)**: The provided API key is "
+                "invalid or has expired. Please check your `.env` file or enter "
+                "a new key in the sidebar."
+            )
+        else:
+            st.error(f"Failed to prepare your memory session: {e}")
+        return None
 
-        # Handle any exceptions during initialization
-        except Exception as e:
-            error_str = str(e).lower()
-            if "unauthorized" in error_str or "401" in error_str:
-                st.error("❌ **Zep API Key Unauthorized (401)**: The provided API key is invalid or has expired. Please check your `.env` file or enter a new key in the sidebar.")
-                st.info("You can get a new key at [app.getzep.com](https://app.getzep.com/)")
-            else:
-                st.error(f"Failed to initialize Zep user/session: {e}")
-            st.stop()
+    context = UserContext(user_id=app_user_id, thread_id=thread_id)
+    st.session_state.user_context = context
+    st.session_state.chat_initialized = True
+    if not st.session_state.get("messages"):
+        st.session_state.messages = [
+            {
+                "role": "assistant",
+                "content": "Welcome! 😊 How can I assist you today?",
+            }
+        ]
+    return context
 
 
-def create_agents():
+def create_agents(zep_client, context):
     """Create and configure the conversational agents."""
-    if st.session_state.chat_initialized:
-        # Create the autogen agent with Zep memory
-        agent = ZepConversableAgent(
-            name="ZEP AGENT",
-            system_message=agent_system_message,
-            llm_config={"config_list": config_list},
-            zep_session_id=st.session_state.zep_session_id,
-            zep_client=zep,
-            min_fact_rating=0.7,
-            function_map=None,
-            human_input_mode="NEVER",
-        )
+    # Create the autogen agent with Zep memory
+    agent = ZepConversableAgent(
+        name="ZEP AGENT",
+        system_message=agent_system_message,
+        llm_config={"config_list": config_list},
+        zep_client=zep_client,
+        context=context,
+        min_fact_rating=0.7,
+        function_map=None,
+        human_input_mode="NEVER",
+    )
 
-        # Create UserProxy agent
-        user = UserProxyAgent(
-            name="UserProxy",
-            human_input_mode="NEVER",
-            max_consecutive_auto_reply=0,
-            code_execution_config=False,
-            llm_config=False,
-        )
+    # Create UserProxy agent
+    user = UserProxyAgent(
+        name="UserProxy",
+        human_input_mode="NEVER",
+        max_consecutive_auto_reply=0,
+        code_execution_config=False,
+        llm_config=False,
+    )
 
-        return agent, user
-    return None, None
+    return agent, user
 
 
 def handle_conversations(agent, user, prompt):
@@ -167,15 +197,15 @@ def handle_conversations(agent, user, prompt):
     # Append /no_think token for the backend processing
     prompt_with_token = f"{prompt} /no_think"
 
-    # Store user's full name instead of ID
-    user_full_name = f"{st.session_state.get('first_name', '')} {st.session_state.get('last_name', '')}".strip()
-
-    # Use proper name if available, otherwise fall back to user ID
-    display_name = user_full_name if user_full_name else st.session_state.zep_user_id
+    # Identify the speaker from the VERIFIED account (never client-supplied).
+    auth_user = st.session_state.get("auth_user")
+    display_name = ""
+    if auth_user and auth_user.email:
+        display_name = auth_user.email.partition("@")[0].upper()
 
     # Persist user message and update system message with facts
-    agent._zep_persist_user_message(prompt, user_name=display_name.upper())
-    agent._zep_fetch_and_update_system_message()
+    agent._zep_persist_user_message(prompt, user_name=display_name or None)
+    agent._zep_fetch_and_update_system_message(query=prompt)
 
     # Generate and display response
     with st.chat_message("assistant"):
@@ -216,6 +246,8 @@ def handle_conversations(agent, user, prompt):
 
 def main():
     """Main application entry point."""
+    global zep
+
     # Set page configuration
     st.set_page_config(
         page_title="Zep Memory Agent",
@@ -223,7 +255,7 @@ def main():
         layout="wide",
         initial_sidebar_state="expanded",
     )
-    
+
     # Load Custom CSS
     local_css("styles.css")
 
@@ -237,22 +269,44 @@ def main():
         unsafe_allow_html=True
     )
 
+    # ------------------------------------------------------------------
+    # Authentication gate - nothing application-specific runs before this.
+    # ------------------------------------------------------------------
+    try:
+        auth_service = build_auth_service()
+    except AuthConfigurationError:
+        st.error("Authentication is temporarily unavailable.")
+        st.info(
+            "Missing SUPABASE_URL / SUPABASE_ANON_KEY configuration. "
+            "Add them to your `.env` or `.streamlit/secrets.toml`."
+        )
+        st.stop()
+
+    handle_auth_callback(auth_service)
+
+    auth_user = auth_service.get_current_user()
+    if auth_user is None:
+        _debug("no session found - rendering login")
+        render_login(auth_service)
+        st.stop()
+
+    _debug(f"authenticated as {auth_user.masked_email}")
+    st.session_state.auth_user = auth_user
+
     # Determine state for UI
     is_chat_started = len(st.session_state.get("messages", [])) > 1
 
-    # Get user name for greeting
-    user_name = "Creator"
-    if st.session_state.get("first_name"):
-        user_name = st.session_state.first_name
+    # Greeting name from the verified account only
+    user_name = friendly_display_name(auth_user)
 
     # Main Hero Section (Shown only when no active chat history besides welcome)
     if not is_chat_started:
         st.markdown(f"""
             <div style="text-align: center; padding-top: 5vh; padding-bottom: 2rem;">
                 <div style="
-                    width: 80px; 
-                    height: 80px; 
-                    border-radius: 50%; 
+                    width: 80px;
+                    height: 80px;
+                    border-radius: 50%;
                     background: linear-gradient(135deg, #a5b4fc 0%, #6366f1 100%);
                     margin: 0 auto 20px auto;
                     display: flex;
@@ -294,7 +348,7 @@ def main():
                     <div class="hero-desc">Run complex workflows or retrieve specific information.</div>
                 </div>
             """, unsafe_allow_html=True)
-        
+
         st.markdown("<br><br>", unsafe_allow_html=True)
     else:
         # Compact Header when chat is active
@@ -308,7 +362,7 @@ def main():
                     st.rerun()
             st.divider()
 
-    # Sidebar for API key, user information and controls
+    # Sidebar for authentication status, Zep key and controls
     with st.sidebar:
         # Branding
         st.markdown("""
@@ -320,13 +374,20 @@ def main():
         st.markdown("<br>", unsafe_allow_html=True)
         st.markdown("[Get your API key](https://www.getzep.com/)", unsafe_allow_html=True)
 
+        # Signed-in identity + logout
+        st.divider()
+        if render_authenticated_sidebar(auth_user):
+            auth_service.logout()
+            logout_cleanup()
+            st.rerun()
+
         # Use session state to persist API key
         if "zep_api_key" not in st.session_state:
             # First priority: Environment variable, Second: Session state
             st.session_state.zep_api_key = os.getenv("ZEP_API_KEY", "")
 
         api_key_help = "Enter your Zep API key. This is required to use memory features. If you've set it in your .env file, it will be automatically populated."
-        
+
         api_key = st.text_input(
             "Zep API Key",
             type="password",
@@ -346,31 +407,26 @@ def main():
         else:
             st.warning("Please enter your Zep API key to continue!")
 
-        # Only show user info section if Zep client is initialized
-        if zep is not None:
+        # Show session info if a conversation identity exists
+        context = st.session_state.get("user_context")
+        if context:
             st.divider()
-            st.header("👤 User Information")
-            first_name = st.text_input("First Name", key="first_name")
-            last_name = st.text_input("Last Name", key="last_name")
-
-            if st.button("Initialize Session ✅"):
-                if not first_name or not last_name:
-                    st.warning("Please enter both first and last name")
-                else:
-                    initialize_session(first_name, last_name)
-
-            # Show session info if initialized
-            if "zep_session_id" in st.session_state:
-                st.divider()
-                st.subheader("Session Details 🔽")
-                st.info(f"Session ID: {st.session_state.zep_session_id[:8]}...")
-                st.info(f"User ID: {st.session_state.zep_user_id}")
+            st.subheader("Session Details 🔽")
+            st.info(f"Session ID: {context.thread_id[:15]}...")
+            st.caption("Memory persists across sessions via your account.")
 
     # Main chat interface
-    if st.session_state.get("chat_initialized", False):
-        # Create agents
-        agent, user = create_agents()
-        if not agent or not user:
+    if zep is not None:
+        # Bind authenticated identity -> Zep user/thread (stable, isolated).
+        context = ensure_memory_identity(zep, auth_user)
+        if context is None:
+            return
+
+        if not st.session_state.get("chat_initialized", False):
+            st.stop()
+
+        agent, proxy = create_agents(zep, context)
+        if not agent or not proxy:
             st.error(
                 "Failed to create agents. Please check your autogen configuration."
             )
@@ -383,17 +439,12 @@ def main():
 
         # Handle user input
         if prompt := st.chat_input("How are you feeling today?"):
-            if not st.session_state.chat_initialized:
-                st.error("Chat not initialized yet. Try again.")
-                return
-
-            handle_conversations(agent, user, prompt)
+            handle_conversations(agent, proxy, prompt)
     else:
-        if zep is not None:
-            st.markdown("<br>", unsafe_allow_html=True)
-            st.info(
-                "Please enter your name and initialize a session to begin chatting 💬"
-            )
+        st.markdown("<br>", unsafe_allow_html=True)
+        st.info(
+            "Please add your Zep API key in the sidebar to begin chatting 💬"
+        )
 
 
 # Run the Streamlit app

@@ -1,45 +1,89 @@
 # Architecture
 
 ## Overview
-AI chatbot with persistent long-term memory. Users interact via Streamlit web UI, conversations are stored in Zep Cloud with automatic fact extraction, and responses are generated locally using Ollama (Qwen 3 model) through AutoGen's agent orchestration framework.
+Authenticated AI chatbot with persistent long-term memory. Users sign in with a passwordless email magic link (Supabase Auth, delivered via Resend SMTP), conversations are stored in Zep Cloud under a stable per-user identity with automatic fact extraction, and responses are generated locally using Ollama (Qwen 3 model) through AutoGen's agent orchestration framework.
 
 ## Tech Stack
 - Python 3.12+
-- Streamlit 1.44.1+ (web UI framework)
+- Streamlit 1.53.0+ (web UI framework)
 - AutoGen/AG2 0.9+ (multi-agent orchestration)
-- Zep Cloud 2.11.0+ (long-term memory backend)
+- Zep Cloud 3.16.0+ (long-term memory backend)
+- Supabase Auth 2.x (passwordless authentication authority)
+- Resend (SMTP delivery for auth emails, via Supabase only)
 - Ollama 0.4.8+ (local LLM inference server)
 - Qwen 3 4B (language model)
 
 ## Folder Structure
 ```
 zep-memory-assistant/
-├── app.py                 # Main Streamlit application - UI, session management, conversation orchestration
-├── agent.py               # ZepConversableAgent - custom AutoGen agent with Zep memory integration
-├── prompt.py              # Agent system message and behavior instructions
-├── llm_config.py          # Ollama model configuration (Qwen 3 4B)
-├── util.py                # Utility functions (user ID generation)
-├── styles.css             # Custom CSS styling for Streamlit UI
-├── start.bat              # Windows startup script
-├── pyproject.toml         # Python project dependencies
-├── .streamlit/            # Streamlit configuration directory (empty)
-└── .qodo/                 # IDE configuration (agents/, workflows/)
+├── app.py                   # Main Streamlit application - auth gate, UI, session management, conversation orchestration
+├── auth/                    # Passwordless magic-link authentication package
+│   ├── config.py            # AuthConfig: env loading, email validation
+│   ├── client.py            # Supabase client construction
+│   ├── models.py            # AuthenticatedUser (provider-independent model)
+│   ├── service.py           # Magic-link request / token-hash callback / session / logout
+│   ├── session.py           # Per-browser-session token storage (Streamlit state)
+│   └── errors.py            # Safe error hierarchy (no provider leaks)
+├── memory/                  # Identity + conversation threading package
+│   ├── identity.py          # Authenticated user → stable Zep user ID ("supabase:<uuid>")
+│   └── threads.py           # Thread lifecycle, ownership checks, memory retrieval
+├── ui/
+│   └── auth.py              # Login / check-email / logout rendering only
+├── tests/                   # Unit + isolation test suite (offline fakes)
+├── smoke_e2e.py             # End-to-end wiring smoke test (no network required)
+├── agent.py                 # ZepConversableAgent - custom AutoGen agent with Zep memory integration
+├── prompt.py                # Agent system message and behavior instructions
+├── llm_config.py            # Ollama model configuration (Qwen 3 4B)
+├── styles.css               # Custom CSS styling for Streamlit UI
+├── .env.example             # Environment variable template
+├── start.bat                # Windows startup script
+└── pyproject.toml           # Python project dependencies
 ```
+
+## Identity Model
+
+Three strictly separated concepts:
+
+| Concept | Value | Lifetime |
+|---|---|---|
+| Authentication identity | Supabase user UUID | Issued by the provider at signup |
+| Application/Zep identity | `supabase:<supabase_user.id>` | Stable for the lifetime of the account |
+| Conversation identity | `thread:<uuid>` | One per conversation |
+
+Rules enforced by the code:
+- Identity flows ONLY from the validated Supabase session (`memory/identity.py` is the canonical mapping). Names, emails, and client-supplied IDs are never used as identity.
+- New conversations create new threads, never new users.
+- Threads are created server-side bound to their owner; `verify_thread_owner()` fails closed.
 
 ## Component Architecture
 
 ### app.py (Main Application)
-- **Responsibilities:** Streamlit UI rendering, session state management, Zep client initialization, user/session creation, conversation orchestration
+- **Responsibilities:** Authentication gate, Streamlit UI rendering, session state management, binding authenticated identity to stable Zep user/thread, Zep client initialization, conversation orchestration
 - **Key Functions:**
-  - `initialize_zep_client(api_key)` - Creates Zep client instance
-  - `initialize_session(first_name, last_name)` - Creates/retrieves user profile and session thread in Zep
-  - `create_agents()` - Instantiates ZepConversableAgent and UserProxyAgent
+  - `build_auth_service()` - Creates the per-browser-session `AuthService`
+  - `handle_auth_callback(auth_service)` - Consumes `?token_hash=...&type=email` redirects BEFORE any login/app UI; clears query params; reruns on success
+  - `ensure_memory_identity(zep, auth_user)` - Maps identity, ensures Zep user/thread, caches `UserContext`
+  - `create_agents(context)` - Instantiates ZepConversableAgent and UserProxyAgent with identity context
   - `handle_conversations(agent, user, prompt)` - Processes user messages, persists to Zep, retrieves context, generates responses
-- **Flow:** User input → persist to Zep → fetch relevant facts → update system message → AutoGen chat → display response
+- **Ordering contract:** resolve callback → get current user → if no user, render login → else run app
+
+### auth/ (Authentication Package)
+- **Purpose:** All Supabase interaction lives here; no other module talks to the auth provider or sees raw tokens
+- **`service.py`:** `request_magic_link()` (input validation, cooldown throttling, signup policy), `resolve_callback()` (server-readable token-hash verification), `get_current_user()` (session restore with one refresh attempt), `logout()`
+- **`session.py`:** Token storage scoped to one browser's Streamlit session state - never shared files
+- **Security:** Tokens/secrets never logged; account existence never revealed; errors map to safe generic messages
+
+### ui/auth.py (Authentication UI)
+- Login form → check-email state → sidebar identity block with logout button
+- Rendering only; all logic delegated to `AuthService`
+
+### memory/ (Identity & Threading)
+- **`identity.py`:** `get_app_user_id(user)` → `"supabase:<uuid>"`; the only supported route to a Zep user ID
+- **`threads.py`:** `build_thread_id()`, `ensure_zep_user()`, `ensure_thread()`, `verify_thread_owner()`, fact retrieval (`retrieve_user_facts`, `build_memory_context`) scoped strictly by the authenticated user id
 
 ### agent.py (Custom Agent)
 - **Class:** `ZepConversableAgent` extends AutoGen's `ConversableAgent`
-- **Purpose:** Integrates Zep memory persistence and retrieval into AutoGen agent lifecycle
+- **Purpose:** Integrates Zep memory persistence and retrieval into AutoGen agent lifecycle; receives identity exclusively via `UserContext`
 - **Key Methods:**
   - `_zep_persist_user_message(user_content, user_name)` - Stores user messages in Zep thread
   - `_zep_persist_assistant_messages()` - Hook that stores agent responses in Zep
@@ -56,33 +100,38 @@ zep-memory-assistant/
 - **Endpoint:** http://127.0.0.1:11434
 - **Model:** qwen3:4b
 
-### util.py (Utilities)
-- **Function:** `generate_user_id(first_name, last_name)` - Generates consistent user ID from name (lowercase, alphanumeric only)
-
 ## Data Flow
 
-1. **Initialization:**
-   - User provides Zep API key → Zep client initialized
-   - User enters name → user ID generated → user profile created/retrieved in Zep
-   - Session thread created in Zep (UUID)
+1. **Sign-in:**
+   - User enters email → app requests magic link from Supabase Auth
+   - Supabase emails a single-use `token_hash` link via Resend SMTP
+   - User clicks link → app verifies hash via `verify_otp()` → session established
+   - Query params cleared immediately after processing
 
-2. **Message Processing:**
+2. **Initialization (post-auth):**
+   - Zep API key provided → Zep client initialized
+   - Authenticated user mapped to stable `supabase:<uuid>` → Zep user ensured
+   - Conversation thread (`thread:<uuid>`) created bound to that user
+
+3. **Message Processing:**
    - User sends message via Streamlit chat input
-   - Message persisted to Zep thread with metadata (user_name)
-   - Relevant facts retrieved from Zep (min_rating=0.7)
+   - Message persisted to Zep thread with metadata (display name derived from verified email)
+   - Relevant facts retrieved from Zep (min_rating=0.7, user-scoped semantic search)
    - System message updated with retrieved context
    - AutoGen generates response via Ollama (Qwen 3)
    - Agent response persisted to Zep via hook
    - Response displayed to user
 
-3. **Memory System:**
+4. **Memory System:**
    - Zep Cloud automatically extracts facts from messages asynchronously
    - Facts rated by relevance (0.0-1.0)
-   - Semantic search retrieves facts above threshold
+   - Semantic search retrieves facts above threshold, always filtered by the authenticated user id
    - Context injected into system message for personalization
 
 ## External Dependencies
 
+- **Supabase Auth:** Passwordless identity provider; owns users, tokens, and link validity
+- **Resend:** SMTP transport configured inside Supabase (never called by this app directly)
 - **Zep Cloud:** Cloud-based memory storage, fact extraction, semantic search
 - **Ollama:** Local LLM inference server (must be running separately)
 - **Qwen 3 Model:** Must be pulled via `ollama pull qwen3:4b`

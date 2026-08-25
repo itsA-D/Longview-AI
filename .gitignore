@@ -3,6 +3,9 @@ api_keys.txt
 .env
 *.env
 
+# Auth tokens never touch disk: they live in per-browser Streamlit
+# session state only (see auth/session.py).
+
 # Python
 __pycache__/
 *.py[cod]

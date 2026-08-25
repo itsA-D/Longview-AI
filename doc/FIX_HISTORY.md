@@ -66,6 +66,14 @@ Using wrong Python (global instead of conda environment)
 **When**: When agent generates very long responses  
 **Status**: ✅ Fixed
 
+### Error #7: Magic Link Callback → White/Blank Page
+```
+Browser opens http://localhost:8501/auth/callback?token_hash=...&type=email
+→ completely white/blank Streamlit page instead of the authenticated app
+```
+**When**: After implementing magic-link authentication, when clicking the email link  
+**Status**: ✅ Fixed
+
 ---
 
 ## 🔍 Detailed Fix History
@@ -374,6 +382,161 @@ Original message: 5000 characters
 Truncated message: 4046 characters + "[Message truncated due to length]"
 Result: ✅ Successfully stored in Zep
 ```
+
+---
+
+### Fix #7: [Authentication] Supabase Magic Link → Streamlit White Screen
+
+**Status**: ✅ FIXED
+
+#### Symptom
+The Supabase magic-link email was generated and delivered successfully. Clicking **Sign in** opened:
+
+```
+http://localhost:8501/auth/callback?token_hash=...&type=email
+```
+
+The browser then showed a completely white/blank Streamlit page. No error was displayed anywhere - neither in the UI nor in the server logs.
+
+#### Investigation
+
+Checked each layer top-down; all application-side layers were already correct:
+
+1. **`.env`**
+   - `AUTH_REDIRECT_URL=http://localhost:8501` - correct.
+2. **Supabase → Authentication → URL Configuration**
+   - `http://localhost:8501` present in Redirect URLs allow-list - NOT the root cause.
+3. **`app.py` callback handling**
+   - `handle_auth_callback()` runs BEFORE any login/authenticated UI (required ordering).
+   - Reads `st.query_params`, detects `token_hash`, calls `auth_service.resolve_callback(...)`, clears query params, reruns.
+   - Logic verified against `auth/service.py` - aligned with the intended token-hash flow.
+4. **`auth/service.py` → `AuthService.resolve_callback()`**
+   - Extracts `token_hash`, validates `type=email`, then calls:
+     ```python
+     self._client.auth.verify_otp(
+         {
+             "token_hash": token_hash,
+             "type": "email",
+         }
+     )
+     ```
+   - Session storage (`SessionAuthStorage`) and `get_current_user()` were sound.
+
+**Conclusion**: every Python-side component worked; the failure had to be in what URL the email actually told the browser to open.
+
+#### Root Cause
+
+The Supabase **Magic Link email template hardcoded the wrong path**:
+
+```html
+<!-- OLD (broken) template -->
+<a href="http://localhost:8501/auth/callback?token_hash={{ .TokenHash }}&type=email">
+    Sign in to Longview AI
+</a>
+```
+
+This forced the browser to `/auth/callback`. The Streamlit app does not expose `/auth/callback` as a route - the callback is designed to be processed by the normal app entry point through `st.query_params` at `/`. A request to an unknown path yields a blank page before any of the (correct) callback logic can run.
+
+Key insight: the **Redirect URL allow-list** and the **email template URL** are two independent configurations. Having `http://localhost:8501` allow-listed did NOT stop the template from hardcoding `/auth/callback`.
+
+#### Fix
+
+Changed the Magic Link template to use `{{ .RedirectTo }}` instead of a hardcoded URL:
+
+```html
+<!-- NEW (working) template -->
+<a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=email">
+    Sign in to Longview AI
+</a>
+```
+
+`{{ .RedirectTo }}` is populated by Supabase from the redirect URL supplied by the application at request time (`email_redirect_to` in `AuthService.request_magic_link()`), which comes from `AUTH_REDIRECT_URL`. With local development config this produces:
+
+```
+http://localhost:8501/?token_hash=...&type=email
+```
+
+instead of the broken:
+
+```
+http://localhost:8501/auth/callback?token_hash=...&type=email
+```
+
+No application code changes were required - the fix lives entirely in the Supabase dashboard email template.
+
+#### Final Flow
+
+```
+User requests magic link
+    ↓
+Supabase sends email
+    ↓
+User clicks magic link
+    ↓
+http://localhost:8501/?token_hash=...&type=email
+    ↓
+Streamlit starts app.py
+    ↓
+st.query_params detects token_hash
+    ↓
+handle_auth_callback()
+    ↓
+AuthService.resolve_callback()
+    ↓
+supabase.auth.verify_otp(...)
+    ↓
+Supabase session established
+    ↓
+SessionAuthStorage stores the session
+    ↓
+st.query_params.clear()
+    ↓
+st.rerun()
+    ↓
+get_current_user()
+    ↓
+Authenticated Longview AI UI loads
+```
+
+#### Configuration (known-good)
+
+Local `.env`:
+```
+AUTH_REDIRECT_URL=http://localhost:8501
+```
+
+Supabase → Authentication → URL Configuration:
+```
+Site URL:        http://localhost:8501
+Redirect URLs:   http://localhost:8501
+```
+
+Supabase → Authentication → Emails → Templates → Magic Link:
+```html
+<a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=email">
+    Sign in to Longview AI
+</a>
+```
+
+#### Lesson Learned
+
+- A blank/white Streamlit page after clicking a Supabase magic link does **not** mean `verify_otp()` or session handling is broken.
+- First inspect the **actual URL produced by the email** - it must contain `token_hash=...&type=email` on the app's root path (`/?token_hash=...`), never an invented sub-path like `/auth/callback`.
+- If the URL contains `/auth/callback` but the app processes callbacks via `st.query_params` at `/`, the **email template** is routing the callback incorrectly.
+- Supabase's Redirect URL allow-list and the email template URL are **separate concerns**; allow-listing the site does not sanitize what a custom template hardcodes.
+- The working design uses `{{ .RedirectTo }}` in templates so the destination stays environment-driven; do not bake hostnames into templates.
+
+#### Security Note
+
+- `token_hash` is a one-time authentication credential. Never log it, paste it into public logs, tickets, or screenshots. The auth service already enforces this in code (`tests/test_auth_callback.py::TestTokenLoggingProhibition`).
+- The Zep API key that was exposed during earlier debugging should be **rotated** before production deployment.
+- Secrets (`.env`, API keys, SMTP credentials) must remain outside Git/version control (enforced by `.gitignore`).
+
+#### Production Considerations
+
+- Do not hardcode `localhost` into email templates for production.
+- Set `AUTH_REDIRECT_URL` to the production HTTPS application URL and add that exact URL to Supabase's Redirect URLs allow-list.
+- The same `{{ .RedirectTo }}` template remains unchanged across environments - only configuration moves.
 
 ---
 

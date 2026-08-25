@@ -93,6 +93,13 @@ Traditional AI chatbots suffer from **amnesia** - they forget everything after e
 - Session state management
 - Graceful degradation
 
+### 7. **Secure Passwordless Authentication**
+- Email magic-link sign-in powered by **Supabase Auth** (emails delivered via **Resend** SMTP)
+- Server-readable `token_hash` callback flow - works in any browser, no URL fragments
+- Stable per-user identity (`supabase:<uuid>`) shared across sessions
+- Strict memory isolation: users can never read another user's memory
+- Rate limiting, single-use expiring links, and no account enumeration
+
 ---
 
 ## 🏗️ Architecture
@@ -102,29 +109,41 @@ Traditional AI chatbots suffer from **amnesia** - they forget everything after e
 ```
 ┌─────────────────────────────────────────────────────────────────┐
 │                        Streamlit UI Layer                        │
-│         (User Interface, Chat I/O, Session Management)           │
-└────────────────────────┬────────────────────────────────────────┘
-                         │
-                         ▼
-┌─────────────────────────────────────────────────────────────────┐
-│                  Application Layer (app.py)                      │
-│  • Zep Client Initialization    • User Management               │
-│  • Session Creation              • Conversation Orchestration    │
-│  • Message Routing               • State Management              │
-└────────┬──────────────────────────────────────┬─────────────────┘
-         │                                      │
-         ▼                                      ▼
-┌────────────────────────┐          ┌──────────────────────────────┐
-│  AutoGen Framework     │          │    Zep Cloud Backend         │
-│  (Agent Orchestration) │◄────────►│  (Long-term Memory Storage)  │
-│                        │          │                              │
-│ • ZepConversableAgent  │          │ • User Profiles              │
-│ • UserProxyAgent       │          │ • Session Management         │
-│ • Message Hooks        │          │ • Fact Extraction (AI)       │
-│ • System Message Mgmt  │          │ • Relevance Scoring          │
-└──────────┬─────────────┘          │ • Semantic Search            │
-           │                        │ • Memory Retrieval           │
-           ▼                        └──────────────────────────────┘
+│      (Login UI, Chat I/O, Session & Callback Management)         │
+└───────────────┬─────────────────────────────────┬───────────────┘
+                │                                 │
+                ▼                                 ▼
+┌─────────────────────────────┐   ┌─────────────────────────────────┐
+│  Supabase Auth (+ Resend)   │   │    Application Layer (app.py)   │
+│  • Magic-link email (OTP)   │──▶│  • Auth callback resolution     │
+│  • Verified user identity   │   │  • Stable identity mapping      │
+│  • Session establishment    │   │  • Zep client initialization    │
+└─────────────────────────────┘   │  • User/thread management       │
+                                  │  • Conversation orchestration   │
+                                  └──────────────┬──────────────────┘
+                                                 │
+                                                 ▼
+                                  ┌──────────────────────────────┐
+                                  │    AutoGen Framework          │
+                                  │  (Agent Orchestration)        │
+                                  │                               │
+                                  │ • ZepConversableAgent         │
+                                  │ • UserProxyAgent              │
+                                  │ • Message Hooks               │
+                                  │ • System Message Mgmt         │
+                                  └──────────┬───────────────────┘
+                                             │
+                                             ▼
+                                  ┌──────────────────────────────┐
+                                  │      Zep Cloud Backend       │
+                                  │  (Long-term Memory Storage)  │
+                                  │                              │
+                                  │ • Per-user memory graphs     │
+                                  │ • Conversation threads       │
+                                  │ • Fact Extraction (AI)       │
+                                  │ • Relevance Scoring          │
+                                  │ • Semantic Search            │
+                                  └──────────────────────────────┘
 ┌────────────────────────┐
 │   Ollama (Local LLM)   │
 │   • Qwen 3 (4B Model)  │
@@ -136,16 +155,21 @@ Traditional AI chatbots suffer from **amnesia** - they forget everything after e
 ### Data Flow
 
 ```
-1. User Input → Streamlit
-2. Message Captured → app.py
-3. User Message Persisted → Zep Cloud
-4. Relevant Facts Retrieved ← Zep Cloud
-5. System Message Updated with Facts
-6. Message + Context → AutoGen Agent
-7. Agent Generates Response via Ollama
-8. Assistant Response Persisted → Zep Cloud
-9. Response Displayed → User
-10. Chat History Updated → Session State
+1. User signs in with email magic link
+   → Supabase Auth emails a token-hash link via Resend SMTP
+   → User clicks link → app verifies token_hash server-side
+   → Authenticated session established
+2. User Input → Streamlit
+3. Identity mapped to stable `supabase:<uuid>` + new conversation thread
+4. Message Captured → app.py
+5. User Message Persisted → Zep Cloud (user's own graph only)
+6. Relevant Facts Retrieved ← Zep Cloud
+7. System Message Updated with Facts
+8. Message + Context → AutoGen Agent
+9. Agent Generates Response via Ollama
+10. Assistant Response Persisted → Zep Cloud
+11. Response Displayed → User
+12. Chat History Updated → Session State
 ```
 
 ---
@@ -161,6 +185,8 @@ Traditional AI chatbots suffer from **amnesia** - they forget everything after e
 | **Ollama**        | 0.6.1     | LLM Server      | Privacy-focused local inference, no API costs                    |
 | **Qwen 3**        | 4B params | Language Model  | Efficient, multilingual, excellent performance/speed balance     |
 | **Streamlit**     | 1.53.0    | Web UI          | Rapid prototyping, Python-native, perfect for AI demos           |
+| **Supabase Auth** | 2.x       | Authentication  | Passwordless magic-link identity provider                        |
+| **Resend**        | -         | Email Delivery  | SMTP transport for Supabase authentication emails                |
 
 ### Dependencies
 
@@ -170,8 +196,9 @@ All dependencies are listed in `requirements.txt`:
 [project.dependencies]
 ag2 = {version = ">=0.9", extras = ["ollama"]}
 ollama = ">=0.4.8"
-streamlit = ">=1.44.1"
+streamlit = ">=1.53.0"
 zep-cloud = ">=3.16.0"
+supabase = ">=2.4.0"
 ```
 
 To install dependencies, use one of the following methods:
@@ -313,6 +340,8 @@ Facts Retrieved (min_rating=0.7): 30 (66.7%)
 - [ ] 4GB+ RAM available
 - [ ] 5GB+ disk space free
 - [ ] Internet connection (for Zep API)
+- [ ] Free [Supabase](https://supabase.com) project (for sign-in)
+- [ ] Free [Resend](https://resend.com) account (for auth emails)
 
 ### 5-Minute Setup
 
@@ -360,8 +389,8 @@ streamlit run app.py
 ### First Run
 1. App opens at `http://localhost:8501`
 2. Paste Zep API key in sidebar
-3. Enter your first and last name
-4. Click "Initialize Session ✅"
+3. Enter your email and click **Send magic link**
+4. Open the email and click **Sign in**
 5. Start chatting!
 
 ---
@@ -463,7 +492,40 @@ python -c "import streamlit, zep_cloud, autogen, ollama; print('✅ All imports 
 z_1dWlkIjoiMjU1NDQ2NTYtNmZkNC00MDhlLTllNzYtMTkzZjM2ZDdhZDUwIn0.hxR_uzmQYUnKJyiyW8jxAen6FLgMRQpEjMGjXecW3IzdEagoASCaQu8ON2d6R6nXR38EbyKg3xELaLq9jl5nbw
 ```
 
-### Step 6: Run the Application
+### Step 6: Configure Supabase Auth
+
+1. **Create Project**: [supabase.com](https://supabase.com) → New project (free tier works)
+2. **API Credentials**: Project Settings → API. Copy:
+   - `Project URL` → `SUPABASE_URL`
+   - `anon / public` key → `SUPABASE_ANON_KEY` (never use the service-role key in this app)
+3. **Redirect URLs**: Authentication → URL Configuration → add `http://localhost:8501`
+4. Create `.env` from `.env.example` and fill in the values above.
+
+### Step 7: Configure Resend SMTP + Magic-Link Template
+
+Supabase sends auth emails through Resend; the app itself never talks to Resend.
+
+1. **Resend**: [resend.com](https://resend.com) → verify your sending domain → create an SMTP API key.
+2. **Supabase SMTP**: Project Settings → Authentication → SMTP → enable custom SMTP with:
+   - Host: `smtp.resend.com`, Port: `465`, Username: `resend`
+   - Password: your Resend SMTP key, Sender: an address on your verified domain
+3. **Magic Link Template**: Authentication → Emails → Templates → Magic Link. Use `{{ .RedirectTo }}` + `{{ .TokenHash }}` so the link is server-readable and environment-driven:
+
+```html
+<h2>Sign in to Zep Memory Assistant</h2>
+<p>
+  <a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=email">
+    Sign in
+  </a>
+</p>
+<p>This link is single-use and expires shortly.</p>
+```
+
+> Do **not** use `{{ .ConfirmationURL }}` fragment-based links - URL fragments are never sent to the server. And do **not** hardcode a host: `{{ .RedirectTo }}` carries whatever redirect URL the app supplied (`AUTH_REDIRECT_URL`), so the same template works locally and in production.
+
+> **First-time signups**: with *Confirm email* enabled (default), brand-new emails are sent via the **Confirm Signup** template instead of Magic Link. Update that template's button to the same `{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=email` URL - or disable **Authentication → Sign In / Providers → Email → Confirm email** for local development.
+
+### Step 8: Run the Application
 
 ```bash
 # Make sure Ollama is running
@@ -483,32 +545,26 @@ streamlit run app.py
 ### Initialization Flow
 
 ```python
-# 1. User enters API key
-zep = Zep(api_key=user_api_key)
+# 1. User signs in with an email magic link (Supabase Auth)
+auth_user = auth_service.get_current_user()   # verified Supabase session
 
-# 2. User provides name
-user_id = generate_user_id("John", "Smith")  # → "johnsmith"
+# 2. Map the provider identity to a stable application identity
+app_user_id = get_app_user_id(auth_user)      # → "supabase:<uuid>"
 
-# 3. Create/retrieve user profile
-zep.user.add(
-    first_name="John",
-    last_name="Smith",
-    user_id="johnsmith",
-    fact_rating_instruction=FactRatingInstruction(...)
-)
+# 3. Create/retrieve the Zep user backing that identity
+ensure_zep_user(zep, app_user_id=app_user_id, email=auth_user.email)
 
-# 4. Create new session (thread)
-session_id = str(uuid.uuid4())
-zep.thread.create(
-    user_id="johnsmith",
-    thread_id=session_id
-)
+# 4. Each conversation gets its own thread - never a new user
+thread_id = build_thread_id()                 # → "thread:<uuid>"
+ensure_thread(zep, user_id=app_user_id, thread_id=thread_id)
 
-# 5. Initialize agents
+context = UserContext(user_id=app_user_id, thread_id=thread_id)
+
+# 5. Initialize agents with the identity context
 agent = ZepConversableAgent(
     name="ZEP AGENT",
     zep_client=zep,
-    zep_session_id=session_id,
+    context=context,
     min_fact_rating=0.7
 )
 ```
@@ -518,10 +574,10 @@ agent = ZepConversableAgent(
 ```python
 # When user sends message:
 
-# 1. Persist user message to Zep
+# 1. Persist user message to Zep (display name from VERIFIED email only)
 agent._zep_persist_user_message(
-    user_content="I'm working on a Python project",
-    user_name="JOHN SMITH"
+    prompt,
+    user_name=display_name  # derived from authenticated email
 )
 # → Zep extracts facts asynchronously
 
@@ -587,56 +643,71 @@ Relevant facts about the user and prior conversation:
 
 ```
 zep-memory-assistant/
-├── app.py                 # Main Streamlit application (314 lines)
-│   ├── initialize_zep_client()
-│   ├── initialize_session()
+├── app.py                   # Main Streamlit application + auth gate
+│   ├── build_auth_service()
+│   ├── handle_auth_callback()
+│   ├── ensure_memory_identity()
 │   ├── create_agents()
 │   ├── handle_conversations()
 │   └── main()
 │
-├── agent.py               # Custom ZepConversableAgent (91 lines)
+├── auth/                    # Passwordless magic-link authentication
+│   ├── config.py            # AuthConfig, env loading, email validation
+│   ├── client.py            # Supabase client construction
+│   ├── models.py            # AuthenticatedUser (provider-independent)
+│   ├── service.py           # Magic-link request/callback/session/logout
+│   ├── session.py           # Per-browser-session token storage
+│   └── errors.py            # Safe authentication error hierarchy
+│
+├── memory/                  # Identity + conversation threading
+│   ├── identity.py          # Authenticated user → stable Zep user ID
+│   └── threads.py           # Thread lifecycle + memory retrieval
+│
+├── ui/
+│   └── auth.py              # Login / check-email / logout UI (render only)
+│
+├── agent.py                 # Custom ZepConversableAgent
 │   ├── __init__()
 │   ├── _zep_persist_assistant_messages()
 │   ├── _zep_fetch_and_update_system_message()
 │   └── _zep_persist_user_message()
 │
-├── prompt.py              # System message & instructions (38 lines)
-│   └── SYSTEM_MESSAGE
-│
-├── llm_config.py          # Ollama configuration (9 lines)
-│   └── config_list
-│
-├── util.py                # Utility functions (8 lines)
-│   └── generate_user_id()
-│
-├── requirements.txt       # Python dependencies
-├── install.bat            # Windows installation script
-├── install.sh             # Linux/macOS installation script
-├── pyproject.toml         # Project dependencies
-├── uv.lock                # Dependency lock file
-├── .gitignore             # Git ignore rules
-├── start.bat              # Windows startup script
-├── README.md              # This file
-├── FIX_HISTORY.md         # Complete fix documentation
-└── PROJECT_GUIDE.md       # Detailed architecture guide
+├── tests/                   # Auth, identity, isolation test suite
+├── smoke_e2e.py             # End-to-end wiring smoke test (offline fakes)
+├── prompt.py                # System message & instructions
+├── llm_config.py            # Ollama configuration
+├── .env.example             # Environment variable template
+├── requirements.txt         # Python dependencies
+├── install.bat / install.sh # Installation scripts
+├── pyproject.toml           # Project dependencies
+├── start.bat                # Windows startup script
+├── README.md                # This file
+└── FIX_HISTORY.md           # Fix documentation
 ```
 
 ### Key Files Explained
 
 #### `app.py` - Main Application
 **Responsibilities**:
-- Streamlit UI rendering
-- Session state management
+- Authentication gate: resolve magic-link callback BEFORE rendering login or app
+- Streamlit UI rendering and session state management
+- Binding authenticated identity to stable Zep user/thread
 - Zep client initialization
-- User/session creation
 - Conversation orchestration
-- Message display and history
 
 **Key Functions**:
-- `initialize_zep_client(api_key)`: Creates Zep client
-- `initialize_session(first_name, last_name)`: Sets up user & session
-- `create_agents()`: Creates AutoGen agents
+- `build_auth_service()`: Creates the per-session `AuthService`
+- `handle_auth_callback(auth_service)`: Consumes `?token_hash=...` redirects first
+- `ensure_memory_identity(zep, auth_user)`: Stable identity + thread binding
+- `create_agents(context)`: Creates AutoGen agents with identity context
 - `handle_conversations(agent, user, prompt)`: Processes messages
+
+#### `auth/` - Authentication Package
+**Purpose**: All Supabase interaction lives here; nothing else in the codebase talks to the auth provider.
+
+- `service.py`: `request_magic_link()` (validated, throttled), `resolve_callback()` (token-hash verification), `get_current_user()` (session restore/refresh), `logout()`
+- Tokens/secrets are never logged; errors map to safe generic messages
+- Sessions are stored per browser session (`session.py`) - never in shared server-side files
 
 #### `agent.py` - Custom Agent Class
 **Purpose**: Extends AutoGen's `ConversableAgent` with Zep memory
@@ -673,12 +744,13 @@ config_list = [{
 }]
 ```
 
-#### `util.py` - Helper Functions
+#### `memory/identity.py` - Identity Mapping
 ```python
-def generate_user_id(first_name, last_name):
-    """Generates consistent user ID from name"""
-    # "John Smith" → "johnsmith"
-    # "María García" → "mariagarcia"
+def get_app_user_id(user: AuthenticatedUser) -> str:
+    # The ONLY supported route for Zep user identities:
+    # derived from the provider-validated user id - never
+    # from names, emails, or client-supplied values.
+    return f"supabase:{user.id}"
 ```
 
 ---
@@ -907,12 +979,21 @@ fact_rating_examples = FactRatingExamples(
 
 ## ⚙️ Configuration
 
-### Environment Variables (Optional)
+### Environment Variables
 
-Create `.env` file:
+Create `.env` (see `.env.example`):
 ```env
 # Zep Configuration
 ZEP_API_KEY=z_your_api_key_here
+
+# Supabase Auth (required for sign-in)
+SUPABASE_URL=https://your-project-ref.supabase.co
+SUPABASE_ANON_KEY=your-anon-public-key
+
+# Auth behavior (all optional)
+AUTH_REDIRECT_URL=http://localhost:8501
+AUTH_ALLOW_SIGNUP=true
+AUTH_OTP_COOLDOWN_SECONDS=45
 
 # Ollama Configuration
 OLLAMA_HOST=http://127.0.0.1:11434
@@ -922,6 +1003,11 @@ OLLAMA_MODEL=qwen3:4b
 STREAMLIT_SERVER_PORT=8501
 STREAMLIT_SERVER_ADDRESS=localhost
 ```
+
+**Security notes**:
+- Only the Supabase `anon`/publishable key belongs in `.env` - the service-role key must never be used by this app.
+- Resend credentials live in the **Supabase SMTP settings**, not in this project.
+- Set `AUTH_DEBUG=1` to see visible auth-flow diagnostics while troubleshooting.
 
 ### Model Configuration
 
@@ -1013,11 +1099,7 @@ ollama run qwen3:4b "test"
 - Error: "user already exists with user_id: xxx"
 
 **Solution**:
-This is normal! The app handles this automatically. Just:
-1. Refresh the page
-2. Re-enter API key
-3. Use same name to access existing user
-4. Or use different name for new user
+This is normal! The app handles this automatically - identities are derived from your signed-in account, so just sign in with the same email to access your existing memory.
 
 ### Issue 4: Slow Responses
 
@@ -1113,6 +1195,78 @@ taskkill /PID <PID> /F
 lsof -ti:8501 | xargs kill -9
 ```
 
+### Issue 8: Magic Link Expired or Invalid
+
+**Symptoms**:
+- "This sign-in link is invalid, already used, or has expired"
+
+**Explanation**: Magic links are single-use and short-lived. This is by design.
+
+**Solution**: Go back to the app and request a fresh link. Always use the most recent email - older links are invalidated.
+
+### Issue 9: Clicking the Email Link Returns to the Login Page
+
+**Symptoms**:
+- You click "Sign in" in the email and land back on the login form, no error shown
+
+**Root cause**: The email Supabase sent does NOT contain `token_hash` on the app's root path. Either the template hardcodes a wrong path (e.g. `/auth/callback`, which yields a blank page - see `doc/FIX_HISTORY.md` Fix #7), or with **Confirm email enabled** (default) first-time users receive the *Confirm Signup* template - whose default link (`{{ .ConfirmationURL }}`) arrives without any token in the query string.
+
+**Fix (either one)**:
+1. In Supabase → **Authentication → Emails → Templates**, update BOTH the *Magic Link* AND *Confirm Signup* templates so the button links to:
+   ```
+   {{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=email
+   ```
+2. Or for local development simply disable **Authentication → Sign In / Providers → Email → Confirm email**.
+
+Then request a fresh link (old emails keep the broken format).
+
+### Issue 10: "Please wait about Ns before requesting another link" / 429 Errors
+
+**Symptoms**:
+- App shows a wait countdown even though your last click was long ago
+- Server log shows `429 Too Many Requests` from `/auth/v1/otp`
+
+**Explanation**: Supabase enforces its own per-email resend window (~60s) on top of the app's local cooldown.
+
+**Solutions**:
+1. Wait for the countdown shown in the app message
+2. Keep `AUTH_OTP_COOLDOWN_SECONDS=60` (default) so local throttling matches the provider's window
+3. Don't re-click "Send magic link" repeatedly - every click resets the provider's timer
+
+### Issue 11: 500 "Error sending magic link email"
+
+**Symptoms**:
+- Server log: `500 Internal Server Error` on `/auth/v1/otp`
+- App says the sign-in link couldn't be delivered
+
+**Root cause**: Supabase accepted the request but its **mail transport failed** - your custom SMTP (Resend) settings are wrong or incomplete.
+
+**SMTP checklist (Supabase → Project Settings → Authentication → SMTP)**:
+
+| Setting | Value |
+|---|---|
+| Host | `smtp.resend.com` |
+| Port | `465` |
+| Username | `resend` |
+| Password | Resend **SMTP key** (`re_...`, created with *Sending access*) |
+| Sender email | An address on your **verified domain**, e.g. `signin@yourdomain.com` |
+
+Common mistakes:
+1. **Unverified domain** in Resend → Domains → add DNS records, wait for verification
+2. Using `onboarding@resend.dev` as sender - Resend only delivers that address to **your own account email**; any other recipient fails
+3. Using a Resend **API** key instead of an SMTP-permitted key
+4. Wrong port/encryption combo (use 465)
+5. Min interval / rate settings left at values that block sending
+
+### Issue 12: Sign-in Email Never Arrives
+
+**Checklist**:
+1. Check spam folder
+2. Verify Resend domain is verified and Supabase custom SMTP is enabled (Step 7)
+3. Verify the magic-link template uses `{{ .TokenHash }}` with your app URL
+4. Wait ~60s between requests - both the app and Supabase throttle repeated sends
+5. Enable `AUTH_DEBUG=1` and watch the sidebar for flow diagnostics
+
 ---
 
 ## 🤝 Contributing
@@ -1157,8 +1311,9 @@ flake8 .
 ## 📚 Additional Resources
 
 - **[FIX_HISTORY.md](./FIX_HISTORY.md)** - Complete history of fixes and migrations
-- **[PROJECT_GUIDE.md](./PROJECT_GUIDE.md)** - Detailed architecture documentation
 - **[Zep Documentation](https://docs.getzep.com)** - Zep Cloud API reference
+- **[Supabase Auth Docs](https://supabase.com/docs/guides/auth)** - Magic-link authentication
+- **[Resend Docs](https://resend.com/docs)** - SMTP email delivery
 - **[AutoGen Documentation](https://docs.ag2.ai)** - AG2 framework guide
 - **[Ollama Documentation](https://ollama.com/docs)** - Ollama setup and usage
 - **[Streamlit Documentation](https://docs.streamlit.io)** - Streamlit API reference

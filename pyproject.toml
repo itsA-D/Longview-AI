@@ -8,5 +8,12 @@ dependencies = [
     "ag2[ollama]>=0.9",
     "ollama>=0.4.8",
     "streamlit>=1.44.1",
+    "supabase>=2.4.0",
     "zep-cloud>=2.11.0",
 ]
+
+[dependency-groups]
+dev = ["pytest>=8.0"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
