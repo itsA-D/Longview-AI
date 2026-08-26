@@ -383,6 +383,7 @@ def main():
     # TEMPORARY: Default user for UI testing
     class DefaultUser:
         def __init__(self):
+            self.id = "default_user_ankan"
             self.email = "ankan@example.com"
             self.masked_email = "a***@example.com"
 
