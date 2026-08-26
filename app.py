@@ -1,4 +1,5 @@
 # Import necessary libraries
+import json
 import os
 import re
 from autogen import UserProxyAgent
@@ -10,8 +11,14 @@ from auth import (
     AuthCallbackError,
     AuthConfigurationError,
     AuthService,
-    SessionAuthStorage,
     load_auth_config,
+)
+from auth.persistent import (
+    COOKIE_NAME,
+    DEFAULT_DEVICE_DIR,
+    DeviceAuthStorage,
+    cleanup_stale_devices,
+    valid_device_id,
 )
 from memory import (
     UserContext,
@@ -22,10 +29,23 @@ from memory import (
 )
 from ui.auth import render_authenticated_sidebar, render_login
 import streamlit as st
+import streamlit.components.v1 as components
 from dotenv import load_dotenv
 
 # Load environment variables from .env file
 load_dotenv()
+
+# Auth session persistence: browser cookie -> per-device storage file.
+_DEVICE_COOKIE_MAX_AGE = 30 * 24 * 60 * 60
+# UI keys mirrored into the device file so a page refresh restores the
+# working state (conversation, thread binding, Zep connection) instead of
+# dropping the user back to the start.
+_PERSISTED_UI_KEYS = (
+    "messages",
+    "user_context",
+    "chat_initialized",
+    "zep_api_key",
+)
 
 def local_css(file_name):
     with open(file_name) as f:
@@ -61,10 +81,58 @@ def _merge_streamlit_secrets():
         pass
 
 
+def _device_cookie_value():
+    """Read + validate the device identifier cookie (browser-scoped)."""
+    try:
+        raw = st.context.cookies
+        value = raw.get(COOKIE_NAME) if hasattr(raw, "get") else None
+    except Exception:
+        return None
+    return value if valid_device_id(value) else None
+
+
+def build_auth_storage():
+    """Storage that survives page refreshes.
+
+    The Supabase session is mirrored to a per-device file identified by an
+    unguessable browser cookie, so a reload restores the SAME session instead
+    of dropping authentication. Browsers without the cookie share nothing.
+    """
+    cleanup_stale_devices(DEFAULT_DEVICE_DIR)
+    storage = DeviceAuthStorage(
+        st.session_state,
+        device_id=_device_cookie_value(),
+        extra_keys=_PERSISTED_UI_KEYS,
+    )
+    st.session_state["_auth_storage"] = storage
+    return storage
+
+
 def build_auth_service():
-    """Construct auth service with storage isolated to this browser session."""
+    """Construct auth service with refresh-safe, per-browser storage."""
     _merge_streamlit_secrets()
-    return AuthService(load_auth_config(), storage=SessionAuthStorage(st.session_state))
+    return AuthService(load_auth_config(), storage=build_auth_storage())
+
+
+def _set_device_cookie(value: str) -> None:
+    components.html(
+        "<script>document.cookie="
+        + json.dumps(
+            f"{COOKIE_NAME}={value}; Path=/; "
+            f"Max-Age={_DEVICE_COOKIE_MAX_AGE}; SameSite=Lax"
+        )
+        + ";</script>",
+        height=0,
+    )
+
+
+def _clear_device_cookie() -> None:
+    components.html(
+        "<script>document.cookie="
+        + json.dumps(f"{COOKIE_NAME}=; Path=/; Max-Age=0; SameSite=Lax")
+        + ";</script>",
+        height=0,
+    )
 
 
 def handle_auth_callback(auth_service):
@@ -88,6 +156,14 @@ def handle_auth_callback(auth_service):
         return
 
     st.query_params.clear()
+
+    # First successful sign-in on this browser: mint its device identity,
+    # persist the fresh session and hand back the identifying cookie so
+    # future refreshes restore it transparently.
+    storage = st.session_state.get("_auth_storage")
+    if storage is not None and storage.device_id is None:
+        _set_device_cookie(storage.ensure_device())
+
     st.rerun()
 
 
@@ -99,6 +175,7 @@ def _debug(message: str) -> None:
 
 def logout_cleanup():
     """Clear all application session state tied to the previous identity."""
+    storage = st.session_state.get("_auth_storage")
     for key in (
         "user_context",
         "messages",
@@ -108,6 +185,11 @@ def logout_cleanup():
         "auth_email_input",
     ):
         st.session_state.pop(key, None)
+    if storage is not None:
+        # Remove the persisted device file so a refresh cannot resurrect
+        # the logged-out identity, then expire the identifying cookie.
+        storage.wipe_device()
+    _clear_device_cookie()
 
 
 def friendly_display_name(auth_user):
@@ -121,6 +203,9 @@ def ensure_memory_identity(zep_client, auth_user):
     """Bind the authenticated user to stable Zep identity + conversation thread."""
     cached = st.session_state.get("user_context")
     if cached:
+        # Restored after a refresh (or same-run cache): the thread binding is
+        # already valid, so the chat must never stall waiting for init.
+        st.session_state.chat_initialized = True
         return cached
 
     app_user_id = get_app_user_id(auth_user)
@@ -364,23 +449,34 @@ def main():
 
     # Sidebar for authentication status, Zep key and controls
     with st.sidebar:
-        # Branding
+        # Branding section
         st.markdown("""
-        <div style='margin-bottom: 20px;'>
-            <h2 style='color: white; margin-bottom: 5px; font-size: 1.5rem;'>Axora UI</h2>
-            <p style='font-size: 0.8rem; color: #666;'>Powered by Zep x AutoGen</p>
+        <div class="sidebar-branding">
+            <h2 class="sidebar-branding-title">Mem AssUI</h2>
+            <p class="sidebar-branding-subtitle">Powered by Zep x AutoGen</p>
         </div>
         """, unsafe_allow_html=True)
-        st.markdown("<br>", unsafe_allow_html=True)
-        st.markdown("[Get your API key](https://www.getzep.com/)", unsafe_allow_html=True)
-
-        # Signed-in identity + logout
-        st.divider()
+        
+        # Divider after branding
+        st.markdown('<hr class="sidebar-divider">', unsafe_allow_html=True)
+        
+        # Get your API key link
+        st.markdown('<div class="sidebar-link">[Get your API key](https://www.getzep.com/)</div>', unsafe_allow_html=True)
+        
+        # Divider after API key link
+        st.markdown('<hr class="sidebar-divider">', unsafe_allow_html=True)
+        
+        # Authenticated user section
+        st.markdown('<div class="sidebar-auth-section">', unsafe_allow_html=True)
         if render_authenticated_sidebar(auth_user):
             auth_service.logout()
             logout_cleanup()
             st.rerun()
-
+        st.markdown('</div>', unsafe_allow_html=True)
+        
+        # Flexible spacer to push API key section toward bottom
+        st.markdown('<div class="sidebar-spacer"></div>', unsafe_allow_html=True)
+        
         # Use session state to persist API key
         if "zep_api_key" not in st.session_state:
             # First priority: Environment variable, Second: Session state
@@ -388,6 +484,8 @@ def main():
 
         api_key_help = "Enter your Zep API key. This is required to use memory features. If you've set it in your .env file, it will be automatically populated."
 
+        # Zep API Key section
+        st.markdown('<div class="sidebar-api-section">', unsafe_allow_html=True)
         api_key = st.text_input(
             "Zep API Key",
             type="password",
@@ -406,14 +504,17 @@ def main():
                     st.error("❌ Failed to initialize Zep client with provided key")
         else:
             st.warning("Please enter your Zep API key to continue!")
+        st.markdown('</div>', unsafe_allow_html=True)
 
         # Show session info if a conversation identity exists
         context = st.session_state.get("user_context")
         if context:
-            st.divider()
+            st.markdown('<hr class="sidebar-divider">', unsafe_allow_html=True)
+            st.markdown('<div class="sidebar-session-section">', unsafe_allow_html=True)
             st.subheader("Session Details 🔽")
             st.info(f"Session ID: {context.thread_id[:15]}...")
             st.caption("Memory persists across sessions via your account.")
+            st.markdown('</div>', unsafe_allow_html=True)
 
     # Main chat interface
     if zep is not None:

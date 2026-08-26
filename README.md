@@ -1009,6 +1009,19 @@ STREAMLIT_SERVER_ADDRESS=localhost
 - Resend credentials live in the **Supabase SMTP settings**, not in this project.
 - Set `AUTH_DEBUG=1` to see visible auth-flow diagnostics while troubleshooting.
 
+### Sign-in Persistence (Refresh-Safe)
+
+Refreshing the browser (F5) or reopening the tab **keeps you signed in** - no new magic link required:
+
+1. On first sign-in the app mints an unguessable device id (`secrets.token_urlsafe(32)`) and stores it as the `zepma_device` cookie in your browser.
+2. The Supabase session is mirrored to `.auth_devices/<device-id>.json` (gitignored), keyed strictly by that cookie.
+3. On refresh the cookie identifies the device file, the session is restored and revalidated with Supabase; conversation, thread binding and Zep connection are restored too.
+
+Notes:
+- Browsers without the cookie can never read another device's file (unlike a single shared token store).
+- **Logout** deletes the device file, expires the cookie, and clears all restored state.
+- Device files auto-purge after 30 days of disuse.
+
 ### Model Configuration
 
 Edit `llm_config.py` to change model:

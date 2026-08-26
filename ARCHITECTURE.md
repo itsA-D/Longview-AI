@@ -23,6 +23,7 @@ zep-memory-assistant/
 │   ├── models.py            # AuthenticatedUser (provider-independent model)
 │   ├── service.py           # Magic-link request / token-hash callback / session / logout
 │   ├── session.py           # Per-browser-session token storage (Streamlit state)
+│   ├── persistent.py        # Refresh-safe per-device storage (cookie-keyed file mirror)
 │   └── errors.py            # Safe error hierarchy (no provider leaks)
 ├── memory/                  # Identity + conversation threading package
 │   ├── identity.py          # Authenticated user → stable Zep user ID ("supabase:<uuid>")
@@ -71,6 +72,7 @@ Rules enforced by the code:
 - **Purpose:** All Supabase interaction lives here; no other module talks to the auth provider or sees raw tokens
 - **`service.py`:** `request_magic_link()` (input validation, cooldown throttling, signup policy), `resolve_callback()` (server-readable token-hash verification), `get_current_user()` (session restore with one refresh attempt), `logout()`
 - **`session.py`:** Token storage scoped to one browser's Streamlit session state - never shared files
+- **`persistent.py`:** Refresh-safe layer: mirrors the session to a per-device file (`.auth_devices/`) keyed by an unguessable `zepma_device` browser cookie, so F5 restores the same session instead of forcing re-login; logout wipes both sides
 - **Security:** Tokens/secrets never logged; account existence never revealed; errors map to safe generic messages
 
 ### ui/auth.py (Authentication UI)

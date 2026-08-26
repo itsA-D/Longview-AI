@@ -5,6 +5,9 @@ api_keys.txt
 
 # Auth tokens never touch disk: they live in per-browser Streamlit
 # session state only (see auth/session.py).
+# Exception: refresh-safe device files (auth/persistent.py) - keyed by an
+# unguessable per-browser cookie, gitignored because they contain tokens.
+.auth_devices/
 
 # Python
 __pycache__/
