@@ -283,10 +283,11 @@ def handle_conversations(agent, user, prompt):
     prompt_with_token = f"{prompt} /no_think"
 
     # Identify the speaker from the VERIFIED account (never client-supplied).
+    # TEMPORARY: Use default name for UI testing
     auth_user = st.session_state.get("auth_user")
-    display_name = ""
-    if auth_user and auth_user.email:
-        display_name = auth_user.email.partition("@")[0].upper()
+    display_name = "ANKAN"
+    # if auth_user and auth_user.email:
+    #     display_name = auth_user.email.partition("@")[0].upper()
 
     # Persist user message and update system message with facts
     agent._zep_persist_user_message(prompt, user_name=display_name or None)
@@ -356,33 +357,45 @@ def main():
 
     # ------------------------------------------------------------------
     # Authentication gate - nothing application-specific runs before this.
+    # TEMPORARILY DISABLED FOR UI TESTING
     # ------------------------------------------------------------------
-    try:
-        auth_service = build_auth_service()
-    except AuthConfigurationError:
-        st.error("Authentication is temporarily unavailable.")
-        st.info(
-            "Missing SUPABASE_URL / SUPABASE_ANON_KEY configuration. "
-            "Add them to your `.env` or `.streamlit/secrets.toml`."
-        )
-        st.stop()
+    # try:
+    #     auth_service = build_auth_service()
+    # except AuthConfigurationError:
+    #     st.error("Authentication is temporarily unavailable.")
+    #     st.info(
+    #         "Missing SUPABASE_URL / SUPABASE_ANON_KEY configuration. "
+    #         "Add them to your `.env` or `.streamlit/secrets.toml`."
+    #     )
+    #     st.stop()
 
-    handle_auth_callback(auth_service)
+    # handle_auth_callback(auth_service)
 
-    auth_user = auth_service.get_current_user()
-    if auth_user is None:
-        _debug("no session found - rendering login")
-        render_login(auth_service)
-        st.stop()
+    # auth_user = auth_service.get_current_user()
+    # if auth_user is None:
+    #     _debug("no session found - rendering login")
+    #     render_login(auth_service)
+    #     st.stop()
 
-    _debug(f"authenticated as {auth_user.masked_email}")
+    # _debug(f"authenticated as {auth_user.masked_email}")
+    # st.session_state.auth_user = auth_user
+
+    # TEMPORARY: Default user for UI testing
+    class DefaultUser:
+        def __init__(self):
+            self.email = "ankan@example.com"
+            self.masked_email = "a***@example.com"
+
+    auth_user = DefaultUser()
     st.session_state.auth_user = auth_user
 
     # Determine state for UI
     is_chat_started = len(st.session_state.get("messages", [])) > 1
 
     # Greeting name from the verified account only
-    user_name = friendly_display_name(auth_user)
+    # TEMPORARY: Use default name for UI testing
+    # user_name = friendly_display_name(auth_user)
+    user_name = "Ankan"
 
     # Main Hero Section (Shown only when no active chat history besides welcome)
     if not is_chat_started:
@@ -468,10 +481,12 @@ def main():
         
         # Authenticated user section
         st.markdown('<div class="sidebar-auth-section">', unsafe_allow_html=True)
-        if render_authenticated_sidebar(auth_user):
-            auth_service.logout()
-            logout_cleanup()
-            st.rerun()
+        # TEMPORARILY DISABLED FOR UI TESTING
+        # if render_authenticated_sidebar(auth_user):
+        #     auth_service.logout()
+        #     logout_cleanup()
+        #     st.rerun()
+        st.markdown(f'<div class="sidebar-auth-info">Logged in as: {auth_user.email}</div>', unsafe_allow_html=True)
         st.markdown('</div>', unsafe_allow_html=True)
         
         # Flexible spacer to push API key section toward bottom
