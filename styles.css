@@ -133,30 +133,29 @@ div[data-testid="stChatMessage"]:nth-child(odd) div[data-testid="stChatMessageCo
 }
 
 /* Sidebar Layout System */
-.sidebar-branding {
-    padding: 24px 20px 8px 20px;
-}
-
 .sidebar-branding-title {
     font-family: 'Outfit', sans-serif;
-    font-size: 22px;
+    font-size: 24px;
     font-weight: 700;
     color: #ffffff;
-    margin: 0 0 4px 0;
+    margin: 0;
+    padding: 24px 20px 4px 20px;
     letter-spacing: -0.5px;
+    line-height: 1.2;
 }
 
 .sidebar-branding-subtitle {
-    font-size: 0.75rem;
-    color: #888;
+    font-size: 0.85rem;
+    color: #a1a1aa;
     margin: 0;
+    padding: 0 20px 8px 20px;
     line-height: 1.4;
 }
 
 .sidebar-divider {
-    margin: 16px 20px;
+    margin: 12px 20px;
     border: none;
-    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .sidebar-link {
@@ -179,17 +178,44 @@ div[data-testid="stChatMessage"]:nth-child(odd) div[data-testid="stChatMessageCo
     padding: 16px 20px;
 }
 
+.sidebar-auth-email {
+    font-size: 0.95rem;
+    color: #e2e8f0;
+    margin-bottom: 8px;
+    font-weight: 500;
+}
+
 .sidebar-spacer {
     flex: 1;
-    min-height: 40px;
+    min-height: 20px;
 }
 
 .sidebar-api-section {
-    padding: 0 20px 20px 20px;
+    padding: 0 20px 16px 20px;
+}
+
+.sidebar-section-label {
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: #ffffff;
+    margin-bottom: 8px;
 }
 
 .sidebar-session-section {
     padding: 0 20px 20px 20px;
+}
+
+.sidebar-session-info {
+    font-size: 0.85rem;
+    color: #a1a1aa;
+    margin-bottom: 8px;
+    font-family: 'Monaco', 'Consolas', monospace;
+}
+
+.sidebar-session-caption {
+    font-size: 0.8rem;
+    color: #71717a;
+    line-height: 1.4;
 }
 
 /* Streamlit widget spacing adjustments */
@@ -203,14 +229,30 @@ section[data-testid="stSidebar"] .stTextInput {
 
 section[data-testid="stSidebar"] .stSuccess {
     margin-top: 10px;
+    margin-bottom: 0;
 }
 
 section[data-testid="stSidebar"] .stWarning {
     margin-top: 10px;
+    margin-bottom: 0;
 }
 
 section[data-testid="stSidebar"] .stInfo {
     margin-top: 12px;
+    margin-bottom: 0;
+}
+
+/* Logout button styling */
+section[data-testid="stSidebar"] button {
+    background-color: rgba(124, 58, 237, 0.2);
+    border: 1px solid rgba(124, 58, 237, 0.3);
+    color: #a5b4fc;
+    transition: all 0.2s;
+}
+
+section[data-testid="stSidebar"] button:hover {
+    background-color: rgba(124, 58, 237, 0.3);
+    border-color: rgba(124, 58, 237, 0.5);
 }
 
 /* Gradient Text for Main Title */

@@ -464,30 +464,31 @@ def main():
     # Sidebar for authentication status, Zep key and controls
     with st.sidebar:
         # Branding section
-        st.markdown("""
-        <div class="sidebar-branding">
-            <h2 class="sidebar-branding-title">Mem AssUI</h2>
-            <p class="sidebar-branding-subtitle">Powered by Zep x AutoGen</p>
-        </div>
-        """, unsafe_allow_html=True)
+        st.markdown('<div class="sidebar-branding-title">Mem AssUI</div>', unsafe_allow_html=True)
+        st.markdown('<div class="sidebar-branding-subtitle">Powered by Zep x AutoGen</div>', unsafe_allow_html=True)
         
         # Divider after branding
         st.markdown('<hr class="sidebar-divider">', unsafe_allow_html=True)
         
         # Get your API key link
-        st.markdown('<div class="sidebar-link">[Get your API key](https://www.getzep.com/)</div>', unsafe_allow_html=True)
+        st.markdown('<div class="sidebar-link"><a href="https://www.getzep.com/" target="_blank">Get your API key</a></div>', unsafe_allow_html=True)
         
         # Divider after API key link
         st.markdown('<hr class="sidebar-divider">', unsafe_allow_html=True)
         
         # Authenticated user section
         st.markdown('<div class="sidebar-auth-section">', unsafe_allow_html=True)
+        st.markdown(f'<div class="sidebar-auth-email">👤 {auth_user.masked_email}</div>', unsafe_allow_html=True)
+        
         # TEMPORARILY DISABLED FOR UI TESTING
         # if render_authenticated_sidebar(auth_user):
         #     auth_service.logout()
         #     logout_cleanup()
         #     st.rerun()
-        st.markdown(f'<div class="sidebar-auth-info">Logged in as: {auth_user.email}</div>', unsafe_allow_html=True)
+        # Logout button (for UI testing only)
+        if st.button("Logout", key="sidebar_logout", use_container_width=True):
+            # For UI testing, just rerun without actual logout
+            st.rerun()
         st.markdown('</div>', unsafe_allow_html=True)
         
         # Flexible spacer to push API key section toward bottom
@@ -502,11 +503,13 @@ def main():
 
         # Zep API Key section
         st.markdown('<div class="sidebar-api-section">', unsafe_allow_html=True)
+        st.markdown('<div class="sidebar-section-label">Zep API Key</div>', unsafe_allow_html=True)
         api_key = st.text_input(
             "Zep API Key",
             type="password",
             value=st.session_state.zep_api_key,
             help=api_key_help,
+            label_visibility="collapsed",
         )
 
         # Initialize Zep client when API key is provided
@@ -527,9 +530,9 @@ def main():
         if context:
             st.markdown('<hr class="sidebar-divider">', unsafe_allow_html=True)
             st.markdown('<div class="sidebar-session-section">', unsafe_allow_html=True)
-            st.subheader("Session Details 🔽")
-            st.info(f"Session ID: {context.thread_id[:15]}...")
-            st.caption("Memory persists across sessions via your account.")
+            st.markdown('<div class="sidebar-section-label">Session Details 🔽</div>', unsafe_allow_html=True)
+            st.markdown(f'<div class="sidebar-session-info">Session ID: {context.thread_id[:15]}...</div>', unsafe_allow_html=True)
+            st.markdown('<div class="sidebar-session-caption">Memory persists across sessions via your account.</div>', unsafe_allow_html=True)
             st.markdown('</div>', unsafe_allow_html=True)
 
     # Main chat interface
