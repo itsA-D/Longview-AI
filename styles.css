@@ -1,30 +1,18 @@
-/* Main App Background */
-.stApp {
-    background: linear-gradient(135deg, #0f1115 0%, #1a1d24 100%);
-    color: #ffffff;
-    font-family: 'Inter', sans-serif;
-}
+/*
+ * Mem AssUI — Terminal Green Glassmorphism
+ * =========================================
+ * This file is the static fallback CSS layer.
+ * The primary theme is injected programmatically by ui/theme/theme.py.
+ * Keep this file minimal — it provides critical layout fixes that must
+ * load before the dynamic CSS is injected by Streamlit's st.markdown().
+ */
 
-/* Sidebar Styling */
-section[data-testid="stSidebar"] {
-    background-color: rgba(15, 17, 21, 0.85);
-    backdrop-filter: blur(12px);
-    border-right: 1px solid rgba(255, 255, 255, 0.05);
-}
-
-/* Single consolidated rule for the inner Streamlit div */
-section[data-testid="stSidebar"] > div {
-    background: transparent;
-    padding: 0;
-}
-
-/* Remove default Streamlit huge top padding from the sidebar */
+/* ── Critical layout: Remove Streamlit's default huge top padding ─────── */
 section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {
     padding-top: 0 !important;
     margin-top: 0 !important;
 }
 
-/* Position the header containing the collapse button absolutely to remove it from the layout flow */
 section[data-testid="stSidebar"] [data-testid="stSidebarHeader"] {
     position: absolute !important;
     top: 40px !important;
@@ -36,333 +24,46 @@ section[data-testid="stSidebar"] [data-testid="stSidebarHeader"] {
     z-index: 999999 !important;
 }
 
-/* Ensure the collapse button inside the header is aligned and doesn't take layout space */
-section[data-testid="stSidebar"] [data-testid="stSidebarHeader"] button {
-    margin: 0 !important;
+/* ── Hide Streamlit chrome ────────────────────────────────────────────── */
+footer { display: none !important; }
+#MainMenu { visibility: hidden !important; }
+/* Do NOT use display:none on stHeader — the collapsed-sidebar re-open button
+   lives inside it. Instead collapse the header to zero height and hide only
+   its other children. */
+header[data-testid="stHeader"] {
+    background: transparent !important;
+    height: 0 !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
 }
-
-/* Typography */
-h1,
-h2,
-h3 {
-    font-family: 'Outfit', sans-serif;
-    font-weight: 600;
-    color: #ffffff;
-    letter-spacing: -0.5px;
-}
-
-p,
-li,
-span {
-    color: #a1a1aa;
-}
-
-/* Chat Input Styling - The "Floating Bar" */
-.stChatInput {
-    position: fixed;
-    bottom: 30px;
-    left: 50%;
-    transform: translateX(-50%);
-    width: 60% !important;
-    z-index: 1000;
-    background: transparent;
-}
-
-.stChatInput>div {
-    background-color: #1c1f26 !important;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 20px !important;
-    padding: 5px;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
-    transition: all 0.3s ease;
-}
-
-.stChatInput>div:focus-within {
-    border-color: #7c3aed;
-    box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.2), 0 10px 40px rgba(0, 0, 0, 0.4);
-}
-
-.stChatInput input {
-    color: white !important;
-}
-
-/* Hide standard Streamlit footer */
-footer {
+header[data-testid="stHeader"] > *:not([data-testid="collapsedControl"]) {
     display: none !important;
 }
-
-/* Hero Section Cards (Custom HTML we will inject) */
-.hero-card {
-    background: rgba(255, 255, 255, 0.03);
-    border: 1px solid rgba(255, 255, 255, 0.05);
-    border-radius: 16px;
-    padding: 20px;
-    transition: transform 0.2s, background 0.2s;
+[data-testid="collapsedControl"] {
+    position: fixed !important;
+    top: 12px !important;
+    left: 12px !important;
+    z-index: 999999 !important;
+    background: rgba(4, 12, 4, 0.85) !important;
+    border: 1px solid rgba(0, 255, 102, 0.25) !important;
+    border-radius: 6px !important;
+    backdrop-filter: blur(8px) !important;
+    -webkit-backdrop-filter: blur(8px) !important;
+    padding: 2px !important;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease !important;
+}
+[data-testid="collapsedControl"]:hover {
+    border-color: rgba(0, 255, 102, 0.6) !important;
+    box-shadow: 0 0 8px rgba(0, 255, 102, 0.3) !important;
+}
+[data-testid="collapsedControl"] svg {
+    color: rgba(0, 255, 102, 0.7) !important;
+    fill: rgba(0, 255, 102, 0.7) !important;
 }
 
-.hero-card:hover {
-    transform: translateY(-5px);
-    background: rgba(255, 255, 255, 0.05);
-    border-color: rgba(255, 255, 255, 0.1);
-}
-
-.hero-title {
-    color: #fff;
-    font-size: 1.1rem;
-    font-weight: 600;
-    margin-bottom: 8px;
-}
-
-.hero-desc {
-    color: #888;
-    font-size: 0.9rem;
-    line-height: 1.4;
-}
-
-/* Message Bubbles */
-.stChatMessage {
-    background: transparent !important;
-}
-
-div[data-testid="chatAvatarIcon"] {
-    background-color: #7c3aed !important;
-    color: white !important;
-}
-
-div[data-testid="stChatMessageContent"] {
-    background: rgba(255, 255, 255, 0.03);
-    border: 1px solid rgba(255, 255, 255, 0.05);
-    border-radius: 12px;
-    padding: 15px;
-    color: #e2e8f0;
-}
-
-/* User Message specific */
-div[data-testid="stChatMessage"]:nth-child(odd) div[data-testid="stChatMessageContent"] {
-    background: linear-gradient(135deg, #2e2e3a 0%, #1f1f26 100%);
-    border: 1px solid rgba(124, 58, 237, 0.2);
-}
-
-/* Sidebar Inputs */
-.stTextInput input[type="password"],
-.stTextInput input[type="text"] {
-    background-color: #12141a;
-    color: white;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 8px;
-}
-
-/* Sidebar Layout System */
-.sidebar-branding-title {
-    font-family: 'Outfit', sans-serif;
-    font-size: 20px;
-    font-weight: 700;
-    color: #ffffff;
-    margin: 0;
-    padding: 24px 20px 4px 20px;
-    letter-spacing: -0.5px;
-    line-height: 1.2;
-}
-
-.sidebar-branding-subtitle {
-    font-size: 12px;
-    color: #a1a1aa;
-    margin: 0;
-    padding: 0 20px 0px 20px;
-    line-height: 1.4;
-}
-
-.sidebar-divider {
-    margin: 16px 20px;
-    border: none;
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.sidebar-section-label {
-    font-size: 11px;
-    font-weight: 600;
-    color: #71717a;
-    text-transform: uppercase;
-    margin: 0 20px 8px 20px;
-    letter-spacing: 0.5px;
-}
-
-.sidebar-nav-item {
-    display: flex;
-    align-items: center;
-    padding: 6px 20px;
-    margin: 2px 0px;
-    font-size: 13px;
-    color: #a1a1aa;
-    cursor: default;
-}
-
-.sidebar-nav-item.active {
-    background-color: rgba(124, 58, 237, 0.15);
-    color: #e2e8f0;
-    font-weight: 500;
-    border-left: 2px solid #7c3aed;
-    padding-left: 18px;
-}
-
-.sidebar-nav-item-icon {
-    margin-right: 8px;
-    font-size: 10px;
-}
-
-.sidebar-memory-status {
-    padding: 6px 20px;
-    font-size: 13px;
-    color: #e2e8f0;
-    display: flex;
-    align-items: center;
-}
-
-.sidebar-memory-subtitle {
-    font-size: 12px;
-    color: #a1a1aa;
-    padding-left: 36px;
-    margin-top: 2px;
-}
-
-.sidebar-thread-label {
-    font-size: 12px;
-    color: #a1a1aa;
-    padding: 12px 20px 2px 20px;
-}
-
-.sidebar-thread-id {
-    font-size: 12px;
-    color: #e2e8f0;
-    padding: 0 20px;
-    font-family: 'Monaco', 'Consolas', monospace;
-}
-
-.sidebar-account-section {
-    padding: 16px 20px;
-    display: flex;
-    align-items: center;
-}
-
-.sidebar-account-icon {
-    margin-right: 10px;
-    font-size: 16px;
-}
-
-.sidebar-account-details {
-    display: flex;
-    flex-direction: column;
-}
-
-.sidebar-account-email {
-    font-size: 13px;
-    color: #e2e8f0;
-    font-weight: 500;
-}
-
-.sidebar-account-status {
-    font-size: 11px;
-    color: #a1a1aa;
-}
-
-.sidebar-logout-btn-container {
-    padding: 0 20px;
-    margin-bottom: 24px;
-}
-
-/* Memory Stats Section */
-.sidebar-stats-section {
-    padding: 12px 20px;
-}
-
-.sidebar-stats-label {
-    font-size: 11px;
-    color: #71717a;
-    margin-bottom: 4px;
-}
-
-.sidebar-stats-value {
-    font-size: 16px;
-    color: #e2e8f0;
-    font-weight: 600;
-    margin-bottom: 12px;
-}
-
-/* Quick Actions Section */
-.sidebar-quick-actions {
-    padding: 12px 20px;
-    display: flex;
-    gap: 8px;
-}
-
-.sidebar-quick-actions button {
-    flex: 1;
-    font-size: 12px;
-    padding: 8px;
-}
-
-/* Adjust Streamlit Button inside sidebar for logout */
-.sidebar-logout-btn-container [data-testid="stButton"] button {
-    background: transparent !important;
-    border: none !important;
-    color: #a1a1aa !important;
-    box-shadow: none !important;
-    padding: 0 !important;
-    display: flex;
-    justify-content: flex-start;
-    font-size: 13px;
-    transition: color 0.2s;
-}
-.sidebar-logout-btn-container [data-testid="stButton"] button:hover {
-    color: #e2e8f0 !important;
-    background: transparent !important;
-    border-color: transparent !important;
-}
-
-/* Streamlit widget spacing adjustments */
-section[data-testid="stSidebar"] .stTextInput {
-    margin-bottom: 12px;
-}
-
-section[data-testid="stSidebar"] .stSuccess {
-    margin-top: 10px;
-    margin-bottom: 0;
-}
-
-section[data-testid="stSidebar"] .stWarning {
-    margin-top: 10px;
-    margin-bottom: 0;
-}
-
-section[data-testid="stSidebar"] .stInfo {
-    margin-top: 12px;
-    margin-bottom: 0;
-}
-
-/* Gradient Text for Main Title */
-.gradient-text {
-    background: linear-gradient(90deg, #fff 0%, #a5b4fc 100%);
-    -webkit-background-clip: text;
-    background-clip: text;
-    -webkit-text-fill-color: transparent;
-    font-weight: 700;
-}
-
-/* Custom Scrollbar */
-::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-}
-
-::-webkit-scrollbar-track {
-    background: #0f1115;
-}
-
-::-webkit-scrollbar-thumb {
-    background: #2d3748;
-    border-radius: 4px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-    background: #4a5568;
+/* ── Fallback background ──────────────────────────────────────────────── */
+.stApp {
+    background: #040c04 !important;
+    color: #c8ecc8;
 }
