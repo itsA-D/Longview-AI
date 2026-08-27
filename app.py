@@ -508,33 +508,31 @@ def main():
             
         st.markdown('<hr class="sidebar-divider">', unsafe_allow_html=True)
         
-        # ACCOUNT Section
-        st.markdown('<div class="sidebar-section-label">ACCOUNT</div>', unsafe_allow_html=True)
-        st.markdown(f'''
-            <div class="sidebar-account-section">
-                <div class="sidebar-account-icon">👤</div>
-                <div class="sidebar-account-details">
-                    <div class="sidebar-account-email">{auth_user.masked_email}</div>
-                    <div class="sidebar-account-status">Signed in</div>
-                </div>
-            </div>
-        ''', unsafe_allow_html=True)
-        
+        # ACCOUNT Section - REMOVED FOR UI TESTING
         # TEMPORARILY DISABLED FOR UI TESTING
-        # if render_authenticated_sidebar(auth_user):
-        #     auth_service.logout()
-        #     logout_cleanup()
+        # st.markdown('<div class="sidebar-section-label">ACCOUNT</div>', unsafe_allow_html=True)
+        # st.markdown(f'''
+        #     <div class="sidebar-account-section">
+        #         <div class="sidebar-account-icon">👤</div>
+        #         <div class="sidebar-account-details">
+        #             <div class="sidebar-account-email">{auth_user.masked_email}</div>
+        #             <div class="sidebar-account-status">Signed in</div>
+        #         </div>
+        #     </div>
+        # ''', unsafe_allow_html=True)
+        # 
+        # # TEMPORARILY DISABLED FOR UI TESTING
+        # # if render_authenticated_sidebar(auth_user):
+        # #     auth_service.logout()
+        # #     logout_cleanup()
+        # #     st.rerun()
+        # 
+        # st.markdown('<div class="sidebar-logout-btn-container">', unsafe_allow_html=True)
+        # # Logout button (for UI testing only)
+        # if st.button("Logout", key="sidebar_logout"):
+        #     # For UI testing, just rerun without actual logout
         #     st.rerun()
-        
-        st.markdown('<div class="sidebar-logout-btn-container">', unsafe_allow_html=True)
-        # Logout button (for UI testing only)
-        if st.button("Logout", key="sidebar_logout"):
-            # For UI testing, just rerun without actual logout
-            st.rerun()
-        st.markdown('</div>', unsafe_allow_html=True)
-        
-        # Flexible spacer replaced by CSS auto margin or just letting elements flow natively
-        # since Settings is at the bottom, we can just put it there.
+        # st.markdown('</div>', unsafe_allow_html=True)
         
         # Settings Expander
         with st.expander("⚙ Settings & Stats"):
