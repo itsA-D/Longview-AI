@@ -10,15 +10,35 @@ section[data-testid="stSidebar"] {
     background-color: rgba(15, 17, 21, 0.85);
     backdrop-filter: blur(12px);
     border-right: 1px solid rgba(255, 255, 255, 0.05);
-    display: flex;
-    flex-direction: column;
 }
 
-section[data-testid="stSidebar"]>div {
+/* Single consolidated rule for the inner Streamlit div */
+section[data-testid="stSidebar"] > div {
     background: transparent;
-    flex: 1;
-    display: flex;
-    flex-direction: column;
+    padding: 0;
+}
+
+/* Remove default Streamlit huge top padding from the sidebar */
+section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {
+    padding-top: 0 !important;
+    margin-top: 0 !important;
+}
+
+/* Position the header containing the collapse button absolutely to remove it from the layout flow */
+section[data-testid="stSidebar"] [data-testid="stSidebarHeader"] {
+    position: absolute !important;
+    top: 40px !important;
+    right: 5px !important;
+    background: transparent !important;
+    padding: 0 !important;
+    min-height: 0 !important;
+    height: 0 !important;
+    z-index: 999999 !important;
+}
+
+/* Ensure the collapse button inside the header is aligned and doesn't take layout space */
+section[data-testid="stSidebar"] [data-testid="stSidebarHeader"] button {
+    margin: 0 !important;
 }
 
 /* Typography */
@@ -135,7 +155,7 @@ div[data-testid="stChatMessage"]:nth-child(odd) div[data-testid="stChatMessageCo
 /* Sidebar Layout System */
 .sidebar-branding-title {
     font-family: 'Outfit', sans-serif;
-    font-size: 24px;
+    font-size: 20px;
     font-weight: 700;
     color: #ffffff;
     margin: 0;
@@ -145,84 +165,161 @@ div[data-testid="stChatMessage"]:nth-child(odd) div[data-testid="stChatMessageCo
 }
 
 .sidebar-branding-subtitle {
-    font-size: 0.85rem;
+    font-size: 12px;
     color: #a1a1aa;
     margin: 0;
-    padding: 0 20px 8px 20px;
+    padding: 0 20px 0px 20px;
     line-height: 1.4;
 }
 
 .sidebar-divider {
-    margin: 12px 20px;
+    margin: 16px 20px;
     border: none;
     border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 
-.sidebar-link {
-    padding: 12px 20px;
-    display: block;
-}
-
-.sidebar-link a {
-    color: #a5b4fc;
-    text-decoration: none;
-    font-size: 0.9rem;
-    transition: color 0.2s;
-}
-
-.sidebar-link a:hover {
-    color: #7c3aed;
-}
-
-.sidebar-auth-section {
-    padding: 16px 20px;
-}
-
-.sidebar-auth-email {
-    font-size: 0.95rem;
-    color: #e2e8f0;
-    margin-bottom: 8px;
-    font-weight: 500;
-}
-
-.sidebar-spacer {
-    flex: 1;
-    min-height: 20px;
-}
-
-.sidebar-api-section {
-    padding: 0 20px 16px 20px;
-}
-
 .sidebar-section-label {
-    font-size: 0.9rem;
+    font-size: 11px;
     font-weight: 600;
-    color: #ffffff;
-    margin-bottom: 8px;
+    color: #71717a;
+    text-transform: uppercase;
+    margin: 0 20px 8px 20px;
+    letter-spacing: 0.5px;
 }
 
-.sidebar-session-section {
-    padding: 0 20px 20px 20px;
-}
-
-.sidebar-session-info {
-    font-size: 0.85rem;
+.sidebar-nav-item {
+    display: flex;
+    align-items: center;
+    padding: 6px 20px;
+    margin: 2px 0px;
+    font-size: 13px;
     color: #a1a1aa;
-    margin-bottom: 8px;
+    cursor: default;
+}
+
+.sidebar-nav-item.active {
+    background-color: rgba(124, 58, 237, 0.15);
+    color: #e2e8f0;
+    font-weight: 500;
+    border-left: 2px solid #7c3aed;
+    padding-left: 18px;
+}
+
+.sidebar-nav-item-icon {
+    margin-right: 8px;
+    font-size: 10px;
+}
+
+.sidebar-memory-status {
+    padding: 6px 20px;
+    font-size: 13px;
+    color: #e2e8f0;
+    display: flex;
+    align-items: center;
+}
+
+.sidebar-memory-subtitle {
+    font-size: 12px;
+    color: #a1a1aa;
+    padding-left: 36px;
+    margin-top: 2px;
+}
+
+.sidebar-thread-label {
+    font-size: 12px;
+    color: #a1a1aa;
+    padding: 12px 20px 2px 20px;
+}
+
+.sidebar-thread-id {
+    font-size: 12px;
+    color: #e2e8f0;
+    padding: 0 20px;
     font-family: 'Monaco', 'Consolas', monospace;
 }
 
-.sidebar-session-caption {
-    font-size: 0.8rem;
+.sidebar-account-section {
+    padding: 16px 20px;
+    display: flex;
+    align-items: center;
+}
+
+.sidebar-account-icon {
+    margin-right: 10px;
+    font-size: 16px;
+}
+
+.sidebar-account-details {
+    display: flex;
+    flex-direction: column;
+}
+
+.sidebar-account-email {
+    font-size: 13px;
+    color: #e2e8f0;
+    font-weight: 500;
+}
+
+.sidebar-account-status {
+    font-size: 11px;
+    color: #a1a1aa;
+}
+
+.sidebar-logout-btn-container {
+    padding: 0 20px;
+    margin-bottom: 24px;
+}
+
+/* Memory Stats Section */
+.sidebar-stats-section {
+    padding: 12px 20px;
+}
+
+.sidebar-stats-label {
+    font-size: 11px;
     color: #71717a;
-    line-height: 1.4;
+    margin-bottom: 4px;
+}
+
+.sidebar-stats-value {
+    font-size: 16px;
+    color: #e2e8f0;
+    font-weight: 600;
+    margin-bottom: 12px;
+}
+
+/* Quick Actions Section */
+.sidebar-quick-actions {
+    padding: 12px 20px;
+    display: flex;
+    gap: 8px;
+}
+
+.sidebar-quick-actions button {
+    flex: 1;
+    font-size: 12px;
+    padding: 8px;
+}
+
+/* Adjust Streamlit Button inside sidebar for logout */
+.sidebar-logout-btn-container [data-testid="stButton"] button {
+    background: transparent !important;
+    border: none !important;
+    color: #a1a1aa !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    display: flex;
+    justify-content: flex-start;
+    font-size: 13px;
+    transition: color 0.2s;
+}
+.sidebar-logout-btn-container [data-testid="stButton"] button:hover {
+    color: #e2e8f0 !important;
+    background: transparent !important;
+    border-color: transparent !important;
 }
 
 /* Streamlit widget spacing adjustments */
-section[data-testid="stSidebar"] > div {
-    padding: 0;
-}
-
 section[data-testid="stSidebar"] .stTextInput {
     margin-bottom: 12px;
 }
@@ -240,19 +337,6 @@ section[data-testid="stSidebar"] .stWarning {
 section[data-testid="stSidebar"] .stInfo {
     margin-top: 12px;
     margin-bottom: 0;
-}
-
-/* Logout button styling */
-section[data-testid="stSidebar"] button {
-    background-color: rgba(124, 58, 237, 0.2);
-    border: 1px solid rgba(124, 58, 237, 0.3);
-    color: #a5b4fc;
-    transition: all 0.2s;
-}
-
-section[data-testid="stSidebar"] button:hover {
-    background-color: rgba(124, 58, 237, 0.3);
-    border-color: rgba(124, 58, 237, 0.5);
 }
 
 /* Gradient Text for Main Title */

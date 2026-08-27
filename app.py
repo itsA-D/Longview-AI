@@ -465,75 +465,127 @@ def main():
     with st.sidebar:
         # Branding section
         st.markdown('<div class="sidebar-branding-title">Mem AssUI</div>', unsafe_allow_html=True)
-        st.markdown('<div class="sidebar-branding-subtitle">Powered by Zep x AutoGen</div>', unsafe_allow_html=True)
+        st.markdown('<div class="sidebar-branding-subtitle">Memory-Augmented AI</div>', unsafe_allow_html=True)
         
         # Divider after branding
         st.markdown('<hr class="sidebar-divider">', unsafe_allow_html=True)
         
-        # Get your API key link
-        st.markdown('<div class="sidebar-link"><a href="https://www.getzep.com/" target="_blank">Get your API key</a></div>', unsafe_allow_html=True)
+        # WORKSPACE Section
+        st.markdown('<div class="sidebar-section-label">WORKSPACE</div>', unsafe_allow_html=True)
+        st.markdown('<div class="sidebar-nav-item active"><span class="sidebar-nav-item-icon">●</span> Chat</div>', unsafe_allow_html=True)
+        st.markdown('<div class="sidebar-nav-item"><span class="sidebar-nav-item-icon">○</span> Memories</div>', unsafe_allow_html=True)
+        st.markdown('<div class="sidebar-nav-item"><span class="sidebar-nav-item-icon">○</span> Knowledge</div>', unsafe_allow_html=True)
+        st.markdown('<div class="sidebar-nav-item"><span class="sidebar-nav-item-icon">○</span> Actions</div>', unsafe_allow_html=True)
         
-        # Divider after API key link
         st.markdown('<hr class="sidebar-divider">', unsafe_allow_html=True)
         
-        # Authenticated user section
-        st.markdown('<div class="sidebar-auth-section">', unsafe_allow_html=True)
-        st.markdown(f'<div class="sidebar-auth-email">👤 {auth_user.masked_email}</div>', unsafe_allow_html=True)
+        # Use session state to persist API key early so we can initialize Zep before rendering the MEMORY section
+        if "zep_api_key" not in st.session_state:
+            # First priority: Environment variable, Second: Session state
+            st.session_state.zep_api_key = os.getenv("ZEP_API_KEY", "")
+            
+        # Initialize Zep early if key is present but zep is None
+        current_key = st.session_state.zep_api_key
+        if current_key and zep is None:
+            initialize_zep_client(current_key)
+            
+        # Context may not exist until ensure_memory_identity is called in the main flow, 
+        # but we can get it from session state
+        context = st.session_state.get("user_context")
+            
+        # MEMORY Section
+        st.markdown('<div class="sidebar-section-label">MEMORY</div>', unsafe_allow_html=True)
+        if zep is not None:
+            st.markdown('<div class="sidebar-memory-status">● Zep Cloud</div>', unsafe_allow_html=True)
+            st.markdown('<div class="sidebar-memory-subtitle">Connected</div>', unsafe_allow_html=True)
+        else:
+            st.markdown('<div class="sidebar-memory-status">○ Zep Cloud</div>', unsafe_allow_html=True)
+            st.markdown('<div class="sidebar-memory-subtitle">Not connected</div>', unsafe_allow_html=True)
+            
+        if context:
+            st.markdown('<div class="sidebar-thread-label">Current conversation</div>', unsafe_allow_html=True)
+            st.markdown(f'<div class="sidebar-thread-id">thread:{context.thread_id[:8]}...</div>', unsafe_allow_html=True)
+            
+        st.markdown('<hr class="sidebar-divider">', unsafe_allow_html=True)
+        
+        # ACCOUNT Section
+        st.markdown('<div class="sidebar-section-label">ACCOUNT</div>', unsafe_allow_html=True)
+        st.markdown(f'''
+            <div class="sidebar-account-section">
+                <div class="sidebar-account-icon">👤</div>
+                <div class="sidebar-account-details">
+                    <div class="sidebar-account-email">{auth_user.masked_email}</div>
+                    <div class="sidebar-account-status">Signed in</div>
+                </div>
+            </div>
+        ''', unsafe_allow_html=True)
         
         # TEMPORARILY DISABLED FOR UI TESTING
         # if render_authenticated_sidebar(auth_user):
         #     auth_service.logout()
         #     logout_cleanup()
         #     st.rerun()
+        
+        st.markdown('<div class="sidebar-logout-btn-container">', unsafe_allow_html=True)
         # Logout button (for UI testing only)
-        if st.button("Logout", key="sidebar_logout", use_container_width=True):
+        if st.button("Logout", key="sidebar_logout"):
             # For UI testing, just rerun without actual logout
             st.rerun()
         st.markdown('</div>', unsafe_allow_html=True)
         
-        # Flexible spacer to push API key section toward bottom
-        st.markdown('<div class="sidebar-spacer"></div>', unsafe_allow_html=True)
+        # Flexible spacer replaced by CSS auto margin or just letting elements flow natively
+        # since Settings is at the bottom, we can just put it there.
         
-        # Use session state to persist API key
-        if "zep_api_key" not in st.session_state:
-            # First priority: Environment variable, Second: Session state
-            st.session_state.zep_api_key = os.getenv("ZEP_API_KEY", "")
-
-        api_key_help = "Enter your Zep API key. This is required to use memory features. If you've set it in your .env file, it will be automatically populated."
-
-        # Zep API Key section
-        st.markdown('<div class="sidebar-api-section">', unsafe_allow_html=True)
-        st.markdown('<div class="sidebar-section-label">Zep API Key</div>', unsafe_allow_html=True)
-        api_key = st.text_input(
-            "Zep API Key",
-            type="password",
-            value=st.session_state.zep_api_key,
-            help=api_key_help,
-            label_visibility="collapsed",
-        )
-
-        # Initialize Zep client when API key is provided
-        if api_key:
-            # Only initialize if the key has changed
-            if api_key != st.session_state.zep_api_key or zep is None:
+        # Settings Expander
+        with st.expander("⚙ Settings & Stats"):
+            st.markdown('<div class="sidebar-section-label" style="margin-top: 8px;">AI & MEMORY</div>', unsafe_allow_html=True)
+            if zep is not None:
+                st.markdown('<div style="font-size: 13px; color: #e2e8f0; margin: 0 20px 12px 20px;">✓ Connected to Zep Cloud</div>', unsafe_allow_html=True)
+            else:
+                st.markdown('<div style="font-size: 13px; color: #a1a1aa; margin: 0 20px 12px 20px;">○ Zep Cloud not connected</div>', unsafe_allow_html=True)
+                
+            api_key = st.text_input(
+                "Zep API Key",
+                type="password",
+                value=st.session_state.zep_api_key,
+                label_visibility="collapsed",
+            )
+            
+            # Check for API key updates
+            if api_key != st.session_state.zep_api_key:
                 if initialize_zep_client(api_key):
                     st.session_state.zep_api_key = api_key
-                    st.success("✅ Zep client initialized successfully")
-                else:
-                    st.error("❌ Failed to initialize Zep client with provided key")
-        else:
-            st.warning("Please enter your Zep API key to continue!")
-        st.markdown('</div>', unsafe_allow_html=True)
-
-        # Show session info if a conversation identity exists
-        context = st.session_state.get("user_context")
-        if context:
-            st.markdown('<hr class="sidebar-divider">', unsafe_allow_html=True)
-            st.markdown('<div class="sidebar-session-section">', unsafe_allow_html=True)
-            st.markdown('<div class="sidebar-section-label">Session Details 🔽</div>', unsafe_allow_html=True)
-            st.markdown(f'<div class="sidebar-session-info">Session ID: {context.thread_id[:15]}...</div>', unsafe_allow_html=True)
-            st.markdown('<div class="sidebar-session-caption">Memory persists across sessions via your account.</div>', unsafe_allow_html=True)
-            st.markdown('</div>', unsafe_allow_html=True)
+                    st.rerun()
+            
+            # Memory Statistics
+            st.markdown('<div class="sidebar-section-label">MEMORY STATS</div>', unsafe_allow_html=True)
+            messages_count = len(st.session_state.get("messages", []))
+            st.markdown(f'<div style="font-size: 12px; color: #a1a1aa; margin: 0 20px 2px 20px;">Messages in session</div>', unsafe_allow_html=True)
+            st.markdown(f'<div style="font-size: 14px; color: #e2e8f0; margin: 0 20px 12px 20px; font-weight: 600;">{messages_count}</div>', unsafe_allow_html=True)
+            
+            # Quick Actions
+            st.markdown('<div class="sidebar-section-label">QUICK ACTIONS</div>', unsafe_allow_html=True)
+            col1, col2 = st.columns(2)
+            with col1:
+                if st.button("🗑️ Clear Chat", key="clear_chat_sidebar", use_container_width=True):
+                    st.session_state.messages = []
+                    st.rerun()
+            with col2:
+                if st.button("🔄 New Thread", key="new_thread_sidebar", use_container_width=True):
+                    if "user_context" in st.session_state:
+                        del st.session_state.user_context
+                    st.session_state.messages = []
+                    st.session_state.chat_initialized = False
+                    st.rerun()
+                    
+            if context:
+                st.markdown('<br><div class="sidebar-section-label">CONVERSATION</div>', unsafe_allow_html=True)
+                st.markdown('<div style="font-size: 12px; color: #a1a1aa; margin: 0 20px 2px 20px;">Current thread</div>', unsafe_allow_html=True)
+                st.markdown(f'<div style="font-size: 12px; color: #e2e8f0; margin: 0 20px 0 20px; font-family: \'Monaco\', \'Consolas\', monospace;">thread:{context.thread_id[:8]}...</div>', unsafe_allow_html=True)
+                
+            st.markdown('<br><div class="sidebar-section-label">ACCOUNT</div>', unsafe_allow_html=True)
+            st.markdown(f'<div style="font-size: 13px; color: #e2e8f0; margin: 0 20px 2px 20px;">{auth_user.masked_email}</div>', unsafe_allow_html=True)
+            st.markdown('<div style="font-size: 11px; color: #a1a1aa; margin: 0 20px 12px 20px;">Signed in</div>', unsafe_allow_html=True)
 
     # Main chat interface
     if zep is not None:
