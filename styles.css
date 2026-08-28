@@ -27,9 +27,39 @@ section[data-testid="stSidebar"] [data-testid="stSidebarHeader"] {
 /* ── Hide Streamlit chrome ────────────────────────────────────────────── */
 footer { display: none !important; }
 #MainMenu { visibility: hidden !important; }
-/* Keep the header functional for sidebar toggle */
+/* Do NOT use display:none on stHeader — the collapsed-sidebar re-open button
+   lives inside it. Instead collapse the header to zero height and hide only
+   its other children. */
 header[data-testid="stHeader"] {
     background: transparent !important;
+    height: 0 !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+}
+header[data-testid="stHeader"] > *:not([data-testid="collapsedControl"]) {
+    display: none !important;
+}
+[data-testid="collapsedControl"] {
+    position: fixed !important;
+    top: 12px !important;
+    left: 12px !important;
+    z-index: 999999 !important;
+    background: rgba(4, 12, 4, 0.85) !important;
+    border: 1px solid rgba(0, 255, 102, 0.25) !important;
+    border-radius: 6px !important;
+    backdrop-filter: blur(8px) !important;
+    -webkit-backdrop-filter: blur(8px) !important;
+    padding: 2px !important;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease !important;
+}
+[data-testid="collapsedControl"]:hover {
+    border-color: rgba(0, 255, 102, 0.6) !important;
+    box-shadow: 0 0 8px rgba(0, 255, 102, 0.3) !important;
+}
+[data-testid="collapsedControl"] svg {
+    color: rgba(0, 255, 102, 0.7) !important;
+    fill: rgba(0, 255, 102, 0.7) !important;
 }
 
 /* ── Fallback background ──────────────────────────────────────────────── */
