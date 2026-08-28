@@ -27,7 +27,13 @@ from memory import (
     ensure_zep_user,
     get_app_user_id,
 )
-from ui.auth import render_authenticated_sidebar, render_login
+from ui.auth import render_login
+from ui.theme import apply_theme
+from ui.theme import tokens as T
+from ui.layout.app_shell import render_app_shell
+from ui.chat.chat_shell import render_chat_shell
+from ui.chat.message import render_message
+from ui.chat.thinking_indicator import render_thinking
 import streamlit as st
 import streamlit.components.v1 as components
 from dotenv import load_dotenv
@@ -50,6 +56,11 @@ _PERSISTED_UI_KEYS = (
 def local_css(file_name):
     with open(file_name) as f:
         st.markdown(f'<style>{f.read()}</style>', unsafe_allow_html=True)
+
+
+def _noop_logout():
+    """No-op logout for UI testing mode (auth is disabled)."""
+    st.rerun()
 
 
 # Define zep as a global variable to be initialized later
@@ -274,10 +285,9 @@ def create_agents(zep_client, context):
 
 def handle_conversations(agent, user, prompt):
     """Process user input and generate assistant response."""
-    # Add user message to display
+    # Add user message to display (terminal transcript style)
     st.session_state.messages.append({"role": "user", "content": prompt})
-    with st.chat_message("user"):
-        st.markdown(prompt)
+    render_message(role="user", content=prompt)
 
     # Append /no_think token for the backend processing
     prompt_with_token = f"{prompt} /no_think"
@@ -293,41 +303,39 @@ def handle_conversations(agent, user, prompt):
     agent._zep_persist_user_message(prompt, user_name=display_name or None)
     agent._zep_fetch_and_update_system_message(query=prompt)
 
-    # Generate and display response
-    with st.chat_message("assistant"):
-        message_placeholder = st.empty()
-        message_placeholder.markdown("Thinking...")
+    # Show terminal-style processing state for the in-flight response
+    message_placeholder = render_thinking()
 
-        try:
-            # Initiate chat with single turn
-            user.initiate_chat(
-                recipient=agent,
-                message=prompt_with_token,
-                max_turns=1,
-                clear_history=False,
-            )
+    try:
+        # Initiate chat with single turn
+        user.initiate_chat(
+            recipient=agent,
+            message=prompt_with_token,
+            max_turns=1,
+            clear_history=False,
+        )
 
-            # Extract response from agent
-            full_response = user.last_message(agent).get("content", "...")
+        # Extract response from agent
+        full_response = user.last_message(agent).get("content", "...")
 
-            if not full_response or full_response == "...":
-                full_response = "Sorry, I couldn't generate a response."
+        if not full_response or full_response == "...":
+            full_response = "Sorry, I couldn't generate a response."
 
-            # Remove <think> </think> tags from the response
-            clean_response = re.sub(r'<think>.*?</think>', '', full_response, flags=re.DOTALL).strip()
+        # Remove  thinking  response tags from the response
+        clean_response = re.sub(r' thinking.*? response', '', full_response, flags=re.DOTALL).strip()
 
-            # Display the response
-            message_placeholder.markdown(clean_response)
+        # Display the response
+        message_placeholder.markdown(clean_response)
 
-            # Add assistant response to display history
-            st.session_state.messages.append(
-                {"role": "assistant", "content": clean_response}
-            )
+        # Add assistant response to display history
+        st.session_state.messages.append(
+            {"role": "assistant", "content": clean_response}
+        )
 
-        # Handle any exceptions during chat
-        except Exception as e:
-            error_message = f"Error during chat: {e}"
-            raise RuntimeError(error_message) from e
+    # Handle any exceptions during chat
+    except Exception as e:
+        error_message = f"Error during chat: {e}"
+        raise RuntimeError(error_message) from e
 
 
 def main():
@@ -336,24 +344,17 @@ def main():
 
     # Set page configuration
     st.set_page_config(
-        page_title="Zep Memory Agent",
-        page_icon="🧠",
+        page_title="Mem AssUI · Memory Terminal",
+        page_icon="⬡",
         layout="wide",
         initial_sidebar_state="expanded",
     )
 
-    # Load Custom CSS
+    # Load static CSS (critical layout fixes)
     local_css("styles.css")
 
-    # Custom Font Injection (Outfit and Inter)
-    st.markdown(
-        """
-        <style>
-        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Outfit:wght@500;600;700&display=swap');
-        </style>
-        """,
-        unsafe_allow_html=True
-    )
+    # Apply full terminal green glassmorphism theme
+    apply_theme()
 
     # ------------------------------------------------------------------
     # Authentication gate - nothing application-specific runs before this.
@@ -400,192 +401,77 @@ def main():
 
     # Main Hero Section (Shown only when no active chat history besides welcome)
     if not is_chat_started:
-        st.markdown(f"""
-            <div style="text-align: center; padding-top: 5vh; padding-bottom: 2rem;">
-                <div style="
-                    width: 80px;
-                    height: 80px;
-                    border-radius: 50%;
-                    background: linear-gradient(135deg, #a5b4fc 0%, #6366f1 100%);
-                    margin: 0 auto 20px auto;
-                    display: flex;
-                    align-items: center;
-                    justify-content: center;
-                    box-shadow: 0 0 20px rgba(99, 102, 241, 0.3);
-                ">
-                    <span style="font-size: 40px;">🔮</span>
+        c1, c2, c3 = st.columns(3)
+        st.markdown(
+            f"""
+            <div class="mem-hero">
+                <div class="mem-hero-icon">⬡</div>
+                <div class="mem-hero-title">
+                    INIT: <span class="mem-hero-accent">{user_name.upper()}</span>
                 </div>
-                <h1 style="font-size: 3.5rem; margin-bottom: 10px;">
-                    Good Evening, <span class="gradient-text">{user_name}.</span>
-                </h1>
-                <p style="font-size: 1.2rem; color: #a1a1aa;">
-                    Can I help you with anything?
-                </p>
+                <div class="mem-hero-subtitle">> MEMORY TERMINAL READY</div>
             </div>
-        """, unsafe_allow_html=True)
+            """,
+            unsafe_allow_html=True,
+        )
 
-        # Action Cards Grid
         c1, c2, c3 = st.columns(3)
         with c1:
-            st.markdown("""
-                <div class="hero-card">
-                    <div class="hero-title">🔮 Memories</div>
-                    <div class="hero-desc">Review your long-term memories and facts stored by Zep.</div>
-                </div>
-            """, unsafe_allow_html=True)
-        with c2:
-            st.markdown("""
-                <div class="hero-card">
-                    <div class="hero-title">🧠 Knowledge</div>
-                    <div class="hero-desc">Access your personalized knowledge graph and insights.</div>
-                </div>
-            """, unsafe_allow_html=True)
-        with c3:
-            st.markdown("""
-                <div class="hero-card">
-                    <div class="hero-title">⚡ Actions</div>
-                    <div class="hero-desc">Run complex workflows or retrieve specific information.</div>
-                </div>
-            """, unsafe_allow_html=True)
-
-        st.markdown("<br><br>", unsafe_allow_html=True)
-    else:
-        # Compact Header when chat is active
-        with st.container():
-            col1, col2 = st.columns([6, 1])
-            with col1:
-                st.markdown('<h3 style="margin: 0; padding-top: 10px;">🧠 Zep Memory Agent</h3>', unsafe_allow_html=True)
-            with col2:
-                if st.button("Clear ↺", key="clear_chat"):
-                    st.session_state.messages = []
-                    st.rerun()
-            st.divider()
-
-    # Sidebar for authentication status, Zep key and controls
-    with st.sidebar:
-        # Branding section
-        st.markdown('<div class="sidebar-branding-title">Mem AssUI</div>', unsafe_allow_html=True)
-        st.markdown('<div class="sidebar-branding-subtitle">Memory-Augmented AI</div>', unsafe_allow_html=True)
-        
-        # Divider after branding
-        st.markdown('<hr class="sidebar-divider">', unsafe_allow_html=True)
-        
-        # WORKSPACE Section
-        st.markdown('<div class="sidebar-section-label">WORKSPACE</div>', unsafe_allow_html=True)
-        st.markdown('<div class="sidebar-nav-item active"><span class="sidebar-nav-item-icon">●</span> Chat</div>', unsafe_allow_html=True)
-        st.markdown('<div class="sidebar-nav-item"><span class="sidebar-nav-item-icon">○</span> Memories</div>', unsafe_allow_html=True)
-        st.markdown('<div class="sidebar-nav-item"><span class="sidebar-nav-item-icon">○</span> Knowledge</div>', unsafe_allow_html=True)
-        st.markdown('<div class="sidebar-nav-item"><span class="sidebar-nav-item-icon">○</span> Actions</div>', unsafe_allow_html=True)
-        
-        st.markdown('<hr class="sidebar-divider">', unsafe_allow_html=True)
-        
-        # Use session state to persist API key early so we can initialize Zep before rendering the MEMORY section
-        if "zep_api_key" not in st.session_state:
-            # First priority: Environment variable, Second: Session state
-            st.session_state.zep_api_key = os.getenv("ZEP_API_KEY", "")
-            
-        # Initialize Zep early if key is present but zep is None
-        current_key = st.session_state.zep_api_key
-        if current_key and zep is None:
-            initialize_zep_client(current_key)
-            
-        # Context may not exist until ensure_memory_identity is called in the main flow, 
-        # but we can get it from session state
-        context = st.session_state.get("user_context")
-            
-        # MEMORY Section
-        st.markdown('<div class="sidebar-section-label">MEMORY</div>', unsafe_allow_html=True)
-        if zep is not None:
-            st.markdown('<div class="sidebar-memory-status">● Zep Cloud</div>', unsafe_allow_html=True)
-            st.markdown('<div class="sidebar-memory-subtitle">Connected</div>', unsafe_allow_html=True)
-        else:
-            st.markdown('<div class="sidebar-memory-status">○ Zep Cloud</div>', unsafe_allow_html=True)
-            st.markdown('<div class="sidebar-memory-subtitle">Not connected</div>', unsafe_allow_html=True)
-            
-        if context:
-            st.markdown('<div class="sidebar-thread-label">Current conversation</div>', unsafe_allow_html=True)
-            st.markdown(f'<div class="sidebar-thread-id">thread:{context.thread_id[:8]}...</div>', unsafe_allow_html=True)
-            
-        st.markdown('<hr class="sidebar-divider">', unsafe_allow_html=True)
-        
-        # ACCOUNT Section - REMOVED FOR UI TESTING
-        # TEMPORARILY DISABLED FOR UI TESTING
-        # st.markdown('<div class="sidebar-section-label">ACCOUNT</div>', unsafe_allow_html=True)
-        # st.markdown(f'''
-        #     <div class="sidebar-account-section">
-        #         <div class="sidebar-account-icon">👤</div>
-        #         <div class="sidebar-account-details">
-        #             <div class="sidebar-account-email">{auth_user.masked_email}</div>
-        #             <div class="sidebar-account-status">Signed in</div>
-        #         </div>
-        #     </div>
-        # ''', unsafe_allow_html=True)
-        # 
-        # # TEMPORARILY DISABLED FOR UI TESTING
-        # # if render_authenticated_sidebar(auth_user):
-        # #     auth_service.logout()
-        # #     logout_cleanup()
-        # #     st.rerun()
-        # 
-        # st.markdown('<div class="sidebar-logout-btn-container">', unsafe_allow_html=True)
-        # # Logout button (for UI testing only)
-        # if st.button("Logout", key="sidebar_logout"):
-        #     # For UI testing, just rerun without actual logout
-        #     st.rerun()
-        # st.markdown('</div>', unsafe_allow_html=True)
-        
-        # Settings Expander
-        with st.expander("⚙ Settings & Stats"):
-            st.markdown('<div class="sidebar-section-label" style="margin-top: 8px;">AI & MEMORY</div>', unsafe_allow_html=True)
-            if zep is not None:
-                st.markdown('<div style="font-size: 13px; color: #e2e8f0; margin: 0 20px 12px 20px;">✓ Connected to Zep Cloud</div>', unsafe_allow_html=True)
-            else:
-                st.markdown('<div style="font-size: 13px; color: #a1a1aa; margin: 0 20px 12px 20px;">○ Zep Cloud not connected</div>', unsafe_allow_html=True)
-                
-            api_key = st.text_input(
-                "Zep API Key",
-                type="password",
-                value=st.session_state.zep_api_key,
-                label_visibility="collapsed",
+            st.markdown(
+                '<div class="mem-hero-card">'
+                '<div class="mem-hero-card-icon">░</div>'
+                '<div class="mem-hero-card-title">MEMORIES</div>'
+                '<div class="mem-hero-card-desc">Long-term facts and context stored in Zep persistent memory.</div>'
+                '</div>',
+                unsafe_allow_html=True,
             )
-            
-            # Check for API key updates
-            if api_key != st.session_state.zep_api_key:
-                if initialize_zep_client(api_key):
-                    st.session_state.zep_api_key = api_key
-                    st.rerun()
-            
-            # Memory Statistics
-            st.markdown('<div class="sidebar-section-label">MEMORY STATS</div>', unsafe_allow_html=True)
-            messages_count = len(st.session_state.get("messages", []))
-            st.markdown(f'<div style="font-size: 12px; color: #a1a1aa; margin: 0 20px 2px 20px;">Messages in session</div>', unsafe_allow_html=True)
-            st.markdown(f'<div style="font-size: 14px; color: #e2e8f0; margin: 0 20px 12px 20px; font-weight: 600;">{messages_count}</div>', unsafe_allow_html=True)
-            
-            # Quick Actions
-            st.markdown('<div class="sidebar-section-label">QUICK ACTIONS</div>', unsafe_allow_html=True)
-            col1, col2 = st.columns(2)
-            with col1:
-                if st.button("🗑️ Clear Chat", key="clear_chat_sidebar", use_container_width=True):
-                    st.session_state.messages = []
-                    st.rerun()
-            with col2:
-                if st.button("🔄 New Thread", key="new_thread_sidebar", use_container_width=True):
-                    if "user_context" in st.session_state:
-                        del st.session_state.user_context
-                    st.session_state.messages = []
-                    st.session_state.chat_initialized = False
-                    st.rerun()
-                    
-            if context:
-                st.markdown('<br><div class="sidebar-section-label">CONVERSATION</div>', unsafe_allow_html=True)
-                st.markdown('<div style="font-size: 12px; color: #a1a1aa; margin: 0 20px 2px 20px;">Current thread</div>', unsafe_allow_html=True)
-                st.markdown(f'<div style="font-size: 12px; color: #e2e8f0; margin: 0 20px 0 20px; font-family: \'Monaco\', \'Consolas\', monospace;">thread:{context.thread_id[:8]}...</div>', unsafe_allow_html=True)
-                
-            st.markdown('<br><div class="sidebar-section-label">ACCOUNT</div>', unsafe_allow_html=True)
-            st.markdown(f'<div style="font-size: 13px; color: #e2e8f0; margin: 0 20px 2px 20px;">{auth_user.masked_email}</div>', unsafe_allow_html=True)
-            st.markdown('<div style="font-size: 11px; color: #a1a1aa; margin: 0 20px 12px 20px;">Signed in</div>', unsafe_allow_html=True)
+        with c2:
+            st.markdown(
+                '<div class="mem-hero-card">'
+                '<div class="mem-hero-card-icon">▒</div>'
+                '<div class="mem-hero-card-title">KNOWLEDGE</div>'
+                '<div class="mem-hero-card-desc">Personalized knowledge graph and semantic retrieval.</div>'
+                '</div>',
+                unsafe_allow_html=True,
+            )
+        with c3:
+            st.markdown(
+                '<div class="mem-hero-card">'
+                '<div class="mem-hero-card-icon">▓</div>'
+                '<div class="mem-hero-card-title">ACTIONS</div>'
+                '<div class="mem-hero-card-desc">Complex agentic workflows via AutoGen orchestration.</div>'
+                '</div>',
+                unsafe_allow_html=True,
+            )
+        st.markdown("<br>", unsafe_allow_html=True)
 
-    # Main chat interface
+    # ── Sidebar (auth + memory state) ────────────────────────────────────────
+    # Use session state to persist API key early so we can initialize Zep
+    # before rendering the MEMORY section.
+    if "zep_api_key" not in st.session_state:
+        st.session_state.zep_api_key = os.getenv("ZEP_API_KEY", "")
+
+    # Initialize Zep early if key is present but zep is None
+    current_key = st.session_state.zep_api_key
+    if current_key and zep is None:
+        initialize_zep_client(current_key)
+
+    # Context may not exist until ensure_memory_identity is called below
+    context = st.session_state.get("user_context")
+
+    def _on_key_change(new_key: str) -> bool:
+        return initialize_zep_client(new_key)
+
+    render_app_shell(
+        auth_user=auth_user,
+        context=context,
+        zep_connected=zep is not None,
+        on_logout=_noop_logout,  # real logout wired when auth re-enabled
+        on_key_change=_on_key_change,
+        zep_api_key=st.session_state.zep_api_key,
+    )
+
+    # ── Main chat interface ───────────────────────────────────────────────────
     if zep is not None:
         # Bind authenticated identity -> Zep user/thread (stable, isolated).
         context = ensure_memory_identity(zep, auth_user)
@@ -602,18 +488,23 @@ def main():
             )
             return
 
-        # Display chat history
-        for message in st.session_state.messages:
-            with st.chat_message(message["role"]):
-                st.markdown(message["content"])
-
-        # Handle user input
-        if prompt := st.chat_input("How are you feeling today?"):
-            handle_conversations(agent, proxy, prompt)
+        # Render the terminal chat shell
+        render_chat_shell(
+            messages=st.session_state.messages,
+            agent=agent,
+            proxy=proxy,
+            user_name=user_name,
+            on_prompt=handle_conversations,
+        )
     else:
         st.markdown("<br>", unsafe_allow_html=True)
-        st.info(
-            "Please add your Zep API key in the sidebar to begin chatting 💬"
+        st.markdown(
+            '<div class="mem-memory-context" style="text-align:center; padding: 24px;">'
+            '<div class="mem-memory-context-header">○ MEMORY CORE OFFLINE</div>'
+            f'<div style="font-family: {T.MONO}; font-size: 0.75rem; color: {T.OFFLINE_COLOR}; margin-top:8px;">'
+            '&gt; Add your Zep API key in ⚙ SETTINGS to begin'
+            '</div></div>',
+            unsafe_allow_html=True,
         )
 
 
